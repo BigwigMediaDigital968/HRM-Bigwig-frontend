@@ -20,6 +20,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { useRouter } from "next/navigation";
 import ExportModal from "../components/ExportModal";
 import { useQuery } from "@tanstack/react-query";
+import { formatDuration, isToday } from "@/app/utils/date";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
@@ -143,6 +144,9 @@ export default function AdminAttendancePage() {
 
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [pendingFilter, setPendingFilter] = useState<"this_month" | "all">("all");
+
+
+  const livedatetime = new Date();
 
   useEffect(() => {
     if (authLoading) return;
@@ -754,6 +758,7 @@ export default function AdminAttendancePage() {
                     <th className="px-6 py-3">Date</th>
                     <th className="px-6 py-3">Check In</th>
                     <th className="px-6 py-3">Check Out</th>
+                    <th className="px-6 py-3">Working Hours</th>
                     <th className="px-6 py-3">Mode</th>
                     <th className="px-6 py-3">Status</th>
                     <th className="px-6 py-3"></th>
@@ -808,6 +813,15 @@ export default function AdminAttendancePage() {
                           </td>
                           <td className="px-6 py-4 text-gray-600">
                             {formatTime(record.checkOutTime)}
+                          </td>
+                          <td className="px-6 py-4 text-gray-600">
+                            {!record.checkInTime
+                              ? "—"
+                              : record.checkOutTime
+                                ? formatDuration(new Date(record.checkOutTime).getTime() - new Date(record.checkInTime).getTime())
+                                : isToday(record.date)
+                                  ? formatDuration(livedatetime.getTime() - new Date(record.checkInTime).getTime())
+                                  : "—"}
                           </td>
                           <td className="px-6 py-4">
                             {record.workMode ? (
@@ -976,91 +990,91 @@ export default function AdminAttendancePage() {
                                   )}
 
                                   {/* ── Early checkout section ── */}
-{record.isEarlyCheckout && (
-  <div className="space-y-3">
-    <div className="text-xs font-semibold text-orange-700 uppercase tracking-wide">
-      Early Checkout Details
-    </div>
+                                  {record.isEarlyCheckout && (
+                                    <div className="space-y-3">
+                                      <div className="text-xs font-semibold text-orange-700 uppercase tracking-wide">
+                                        Early Checkout Details
+                                      </div>
 
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end text-sm">
-      {/* Column 1: Employee Reason with Inline Working Hours */}
-      <div>
-        <div className="flex items-center justify-between mb-0.5">
-          <p className="text-xs text-gray-400">Employee Reason</p>
-          {typeof record.workingHours === "number" && (
-            <span className="text-[11px] font-medium text-orange-700 bg-orange-100/70 px-1.5 py-0.5 rounded">
-              ⏱️ {(record.workingHours / 60).toFixed(1)} hrs worked
-            </span>
-          )}
-        </div>
-        <p className="text-gray-700 bg-white border rounded-lg px-3 py-2 h-[40px] flex items-center shadow-sm">
-          {record.earlyCheckoutReason || (
-            <span className="text-gray-300 italic">No reason provided</span>
-          )}
-        </p>
-      </div>
+                                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end text-sm">
+                                        {/* Column 1: Employee Reason with Inline Working Hours */}
+                                        <div>
+                                          <div className="flex items-center justify-between mb-0.5">
+                                            <p className="text-xs text-gray-400">Employee Reason</p>
+                                            {typeof record.workingHours === "number" && (
+                                              <span className="text-[11px] font-medium text-orange-700 bg-orange-100/70 px-1.5 py-0.5 rounded">
+                                                ⏱️ {(record.workingHours / 60).toFixed(1)} hrs worked
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="text-gray-700 bg-white border rounded-lg px-3 py-2 h-[40px] flex items-center shadow-sm">
+                                            {record.earlyCheckoutReason || (
+                                              <span className="text-gray-300 italic">No reason provided</span>
+                                            )}
+                                          </p>
+                                        </div>
 
-      {/* Column 2: Admin Remarks View/Input */}
-      {record.earlyCheckoutStatus !== "PENDING" ? (
-        <div>
-          <p className="text-xs text-gray-400 mb-0.5">Admin Remarks</p>
-          <p className="text-gray-700 bg-white border rounded-lg px-3 py-2 h-[40px] flex items-center shadow-sm">
-            {record.earlyCheckoutRemarks || <span className="text-gray-300 italic">None</span>}
-          </p>
-        </div>
-      ) : (
-        <div>
-          <label className="text-xs text-gray-400 block mb-0.5">Admin Remarks (optional)</label>
-          <input
-            type="text"
-            value={checkoutRemarks[record._id] || ""}
-            onChange={(e) =>
-              setCheckoutRemarks((prev) => ({ ...prev, [record._id]: e.target.value }))
-            }
-            placeholder="Add a remark..."
-            className="w-full border rounded-lg px-3 py-2 text-sm h-[40px] focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-sm"
-          />
-        </div>
-      )}
+                                        {/* Column 2: Admin Remarks View/Input */}
+                                        {record.earlyCheckoutStatus !== "PENDING" ? (
+                                          <div>
+                                            <p className="text-xs text-gray-400 mb-0.5">Admin Remarks</p>
+                                            <p className="text-gray-700 bg-white border rounded-lg px-3 py-2 h-[40px] flex items-center shadow-sm">
+                                              {record.earlyCheckoutRemarks || <span className="text-gray-300 italic">None</span>}
+                                            </p>
+                                          </div>
+                                        ) : (
+                                          <div>
+                                            <label className="text-xs text-gray-400 block mb-0.5">Admin Remarks (optional)</label>
+                                            <input
+                                              type="text"
+                                              value={checkoutRemarks[record._id] || ""}
+                                              onChange={(e) =>
+                                                setCheckoutRemarks((prev) => ({ ...prev, [record._id]: e.target.value }))
+                                              }
+                                              placeholder="Add a remark..."
+                                              className="w-full border rounded-lg px-3 py-2 text-sm h-[40px] focus:outline-none focus:ring-2 focus:ring-orange-400 shadow-sm"
+                                            />
+                                          </div>
+                                        )}
 
-      {/* Column 3: Action Buttons / Status Indicator */}
-      {record.earlyCheckoutStatus === "PENDING" ? (
-        <div className="flex gap-2 h-[40px]">
-          <button
-            onClick={() => handleEarlyCheckoutAction(record._id, "APPROVED")}
-            disabled={actionLoading === record._id + "ECAPPROVED"}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 transition disabled:opacity-50 font-medium shadow-sm"
-          >
-            <CheckCircle className="w-3.5 h-3.5" />
-            {actionLoading === record._id + "ECAPPROVED" ? "Approving..." : "Approve"}
-          </button>
-          <button
-            onClick={() => handleEarlyCheckoutAction(record._id, "REJECTED")}
-            disabled={actionLoading === record._id + "ECREJECTED"}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-red-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-700 transition disabled:opacity-50 font-medium shadow-sm"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            {actionLoading === record._id + "ECREJECTED" ? "Rejecting..." : "Reject"}
-          </button>
-        </div>
-      ) : (
-        record.earlyCheckoutStatus !== "NOT_APPLICABLE" && (
-          <div className="flex items-center gap-2 text-xs text-gray-400 h-[40px]">
-            {record.earlyCheckoutStatus === "APPROVED" ? (
-              <CheckCircle className="w-3.5 h-3.5 text-green-500" />
-            ) : (
-              <XCircle className="w-3.5 h-3.5 text-red-500" />
-            )}
-            <span>
-              {record.earlyCheckoutStatus} by {record.earlyCheckoutApprovedBy}
-              {record.earlyCheckoutApprovedAt && ` on ${formatDate(record.earlyCheckoutApprovedAt)}`}
-            </span>
-          </div>
-        )
-      )}
-    </div>
-  </div>
-)}
+                                        {/* Column 3: Action Buttons / Status Indicator */}
+                                        {record.earlyCheckoutStatus === "PENDING" ? (
+                                          <div className="flex gap-2 h-[40px]">
+                                            <button
+                                              onClick={() => handleEarlyCheckoutAction(record._id, "APPROVED")}
+                                              disabled={actionLoading === record._id + "ECAPPROVED"}
+                                              className="flex-1 flex items-center justify-center gap-1.5 bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 transition disabled:opacity-50 font-medium shadow-sm"
+                                            >
+                                              <CheckCircle className="w-3.5 h-3.5" />
+                                              {actionLoading === record._id + "ECAPPROVED" ? "Approving..." : "Approve"}
+                                            </button>
+                                            <button
+                                              onClick={() => handleEarlyCheckoutAction(record._id, "REJECTED")}
+                                              disabled={actionLoading === record._id + "ECREJECTED"}
+                                              className="flex-1 flex items-center justify-center gap-1.5 bg-red-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-700 transition disabled:opacity-50 font-medium shadow-sm"
+                                            >
+                                              <XCircle className="w-3.5 h-3.5" />
+                                              {actionLoading === record._id + "ECREJECTED" ? "Rejecting..." : "Reject"}
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          record.earlyCheckoutStatus !== "NOT_APPLICABLE" && (
+                                            <div className="flex items-center gap-2 text-xs text-gray-400 h-[40px]">
+                                              {record.earlyCheckoutStatus === "APPROVED" ? (
+                                                <CheckCircle className="w-3.5 h-3.5 text-green-500" />
+                                              ) : (
+                                                <XCircle className="w-3.5 h-3.5 text-red-500" />
+                                              )}
+                                              <span>
+                                                {record.earlyCheckoutStatus} by {record.earlyCheckoutApprovedBy}
+                                                {record.earlyCheckoutApprovedAt && ` on ${formatDate(record.earlyCheckoutApprovedAt)}`}
+                                              </span>
+                                            </div>
+                                          )
+                                        )}
+                                      </div>
+                                    </div>
+                                  )}
 
                                 </div>
                               </td>

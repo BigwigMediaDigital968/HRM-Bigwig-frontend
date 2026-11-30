@@ -137,7 +137,7 @@ export default function EmployeeManagement() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filterRole, setFilterRole] = useState("ALL");
-  const [filterStatus, setFilterStatus] = useState("ALL");
+  const [filterStatus, setFilterStatus] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
 
   const [addModalOpen, setAddModalOpen] = useState(false);
 
@@ -174,8 +174,7 @@ export default function EmployeeManagement() {
       emp.department?.name?.toLowerCase().includes(q);
     const matchesRole = filterRole === "ALL" || emp.role === filterRole;
     const matchesStatus =
-      filterStatus === "ALL" ||
-      (filterStatus === "ACTIVE" ? emp.isActive : !emp.isActive);
+      filterStatus === "ACTIVE" ? emp.isActive : !emp.isActive;
     return matchesSearch && matchesRole && matchesStatus;
   });
 
@@ -364,11 +363,13 @@ export default function EmployeeManagement() {
           <div className=" bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
 
             {/* header + filters */}
-            <div className="px-5 pt-5 pb-4 border-b border-gray-100 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="border-b border-gray-100 pt-5">
+              <div className="flex items-center justify-between px-5">
                 <div>
                   <h2 className="text-base font-semibold text-gray-900">Employee Directory</h2>
-                  <span className="text-xs text-gray-400">{filtered.length} of {employees.length}</span>
+                  <span className="text-xs text-gray-400">
+                    {filtered.length} {filterStatus === "ACTIVE" ? "active" : "inactive"} of {employees.length}
+                  </span>
                 </div>
                 <div>
                   <button
@@ -380,7 +381,36 @@ export default function EmployeeManagement() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              {/* active / inactive tabs */}
+              <div className="mt-4 flex gap-6 border-b border-gray-100 px-5" role="tablist">
+                {([
+                  { key: "ACTIVE", label: "Active", count: employees.filter((e) => e.isActive).length },
+                  { key: "INACTIVE", label: "Inactive", count: employees.filter((e) => !e.isActive).length },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.key}
+                    role="tab"
+                    aria-selected={filterStatus === tab.key}
+                    onClick={() => setFilterStatus(tab.key)}
+                    className={`-mb-px flex items-center py-3 text-sm font-medium border-b-2 transition-colors ${
+                      filterStatus === tab.key
+                        ? "border-blue-600 text-blue-600"
+                        : "border-transparent text-gray-500 hover:text-gray-700"
+                    }`}
+                  >
+                    {tab.label}
+                    <span
+                      className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                        filterStatus === tab.key ? "bg-blue-50 text-blue-600" : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-2 px-5 py-4">
                 {/* search */}
                 <div className="relative flex-1 min-w-[160px]">
                   <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -405,17 +435,6 @@ export default function EmployeeManagement() {
                     <option key={r} value={r}>{r === "ALL" ? "All roles" : r}</option>
                   ))}
                 </select>
-
-                {/* status filter */}
-                <select
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {["ALL", "ACTIVE", "INACTIVE"].map(s => (
-                    <option key={s} value={s}>{s === "ALL" ? "All statuses" : s}</option>
-                  ))}
-                </select>
               </div>
             </div>
 
@@ -423,7 +442,7 @@ export default function EmployeeManagement() {
             {empLoading ? (
               <div className="py-16 text-center text-gray-400 text-sm">Loading employees…</div>
             ) : filtered.length === 0 ? (
-              <div className="py-16 text-center text-gray-400 text-sm">No employees match your filters.</div>
+              <div className="py-16 text-center text-gray-400 text-sm">{filterStatus === "ACTIVE" ? "No active employees match your filters." : "No inactive employees match your filters."}</div>
             ) : (
               <div className="overflow-x-auto no-scrollbar">
                 <table className="w-full text-sm">

@@ -410,7 +410,7 @@ export default function AdminAttendancePage() {
         <ExportModal
           token={token}
           onClose={() => setShowExport(false)}
-          employees={employees}
+          employees={employees.filter((e: any) => e.isActive !== false)}
         />
       )}
 

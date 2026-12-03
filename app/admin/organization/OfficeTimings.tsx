@@ -6,6 +6,7 @@ import { Clock, Save } from "lucide-react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useApi } from "@/app/Hooks/useApi";
 import { errorMessage } from "@/app/utils/format";
+import OfficeLocation from "./OfficeLocations";
 
 interface Timings {
   startTime: string;
@@ -141,6 +142,7 @@ export default function OfficeTimings() {
   };
 
   return (
+    <>
     <form onSubmit={save}>
       <div className="px-5 pt-5 pb-4 border-b border-gray-100 flex items-center gap-2">
         <Clock className="w-4 h-4 text-blue-600" />
@@ -233,5 +235,7 @@ export default function OfficeTimings() {
         </button>
       </div>
     </form>
+    <OfficeLocation />
+    </>
   );
 }

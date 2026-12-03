@@ -332,7 +332,7 @@ export default function OrganizationManagement() {
                                     : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
                                 }`}
                         >
-                            {tab === "timings" ? "Office Timings" : tab}
+                            {tab === "timings" ? "Office Settings" : tab}
                             {tab !== "timings" && (
                                 <span className={`ml-2 inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${activeTab === tab ? "bg-blue-100 text-blue-600" : "bg-gray-100 text-gray-500"
                                     }`}>
@@ -565,7 +565,7 @@ export default function OrganizationManagement() {
                     </>
                 )}
 
-                {/* ════════ OFFICE TIMINGS TAB ════════ */}
+                {/* ════════ OFFICE SETTINGS TAB (timings + location) ════════ */}
                 {activeTab === "timings" && <OfficeTimings />}
             </div>
 

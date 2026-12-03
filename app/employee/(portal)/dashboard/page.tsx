@@ -222,8 +222,11 @@ export default function EmployeeDashboard() {
           headers: { Authorization: `Bearer ${token}` },
         });
 
+        // The endpoint returns the employee even before any details are
+        // submitted, so check that a details record actually exists.
         if (res.ok) {
-          setHasSubmittedDetails(true);
+          const json = await res.json();
+          setHasSubmittedDetails(Boolean(json?.data?.details));
         } else {
           setHasSubmittedDetails(false);
         }

@@ -42,7 +42,12 @@ interface AttendanceRecord {
   approvedBy?: string;
   approvedAt?: string;
   status: "PRESENT" | "ABSENT";
-  employee: { employeeId: string; email: string; role: string };
+  employee: {
+    employeeId: string;
+    email: string;
+    role: string;
+  };
+  employeeName?: string | null;
 
   isEarlyCheckout?: boolean;
   earlyCheckoutReason?: string;
@@ -53,9 +58,17 @@ interface AttendanceRecord {
   workingHours?: number;
 }
 
+// Display name for an employee: their name if they've filled in details,
+// otherwise fall back to the employee ID.
+const displayName = (
+  name: string | null | undefined,
+  emp?: { employeeId?: string } | null,
+) => name || emp?.employeeId || "—";
+
 interface EmployeeSummary {
   employeeId: string;
   employee: any;
+  employeeName?: string | null;
   email: string;
   presentDays: number;
   absentDays: number;
@@ -224,10 +237,11 @@ export default function AdminAttendancePage() {
           }
 
           if (searchEmpId.trim()) {
+            const q = searchEmpId.trim().toLowerCase();
             filtered = filtered.filter((r) =>
-              r.employee?.employeeId
-                ?.toLowerCase()
-                .includes(searchEmpId.toLowerCase()),
+              [r.employeeName, r.employee?.employeeId, r.employee?.email].some(
+                (v) => v?.toLowerCase().includes(q),
+              ),
             );
           }
 
@@ -490,7 +504,7 @@ export default function AdminAttendancePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-end gap-4">
               <div className="flex-1 min-w-35">
                 <label className="text-xs text-gray-400 mb-1 block">
-                  Employee ID
+                  Employee
                 </label>
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-300" />
@@ -498,7 +512,7 @@ export default function AdminAttendancePage() {
                     type="text"
                     value={searchEmpId}
                     onChange={(e) => setSearchEmpId(e.target.value)}
-                    placeholder="Search ID..."
+                    placeholder="Search name, ID or email..."
                     className="w-full pl-8 pr-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
@@ -643,8 +657,7 @@ export default function AdminAttendancePage() {
                 <table className="w-full text-left text-sm">
                   <thead className="bg-gray-50 text-xs capitalize text-gray-400 tracking-wide">
                     <tr>
-                      <th className="px-6 py-3">Employee ID</th>
-                      <th className="px-6 py-3">Email</th>
+                      <th className="px-6 py-3">Employee</th>
                       <th className="px-6 py-3 text-center">
                         Present / Absent
                       </th>
@@ -684,13 +697,12 @@ export default function AdminAttendancePage() {
                         return (
                           <tr key={emp.employeeId} className="hover:bg-gray-50">
                             <td className="px-6 py-4 font-medium text-gray-800">
-                              <p className="text-sm">{emp.employee.name}</p>
-                              <p className="text-xs text-gray-500">
-                                {emp.employee.employeeId}
+                              <p className="text-sm">{displayName(emp.employeeName, emp.employee)}</p>
+                              <p className="text-xs text-gray-500 font-normal">
+                                {[emp.employee.employeeId, emp.employee.email]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </p>
-                            </td>
-                            <td className="px-6 py-4 text-gray-500 text-xs">
-                              {emp.employee.email}
                             </td>
                             <td className="px-6 py-4 text-center">
                               <span className="text-green-600 font-semibold">
@@ -799,10 +811,12 @@ export default function AdminAttendancePage() {
                         >
                           <td className="px-6 py-4">
                             <p className="font-medium text-gray-800 text-sm">
-                              {record.employee?.employeeId ?? "—"}
+                              {displayName(record.employeeName, record.employee)}
                             </p>
                             <p className="text-xs text-gray-400">
-                              {record.employee?.email ?? ""}
+                              {[record.employee?.employeeId, record.employee?.email]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </p>
                           </td>
                           <td className="px-6 py-4 text-gray-700">

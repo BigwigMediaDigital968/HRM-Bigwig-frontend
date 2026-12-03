@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useApi } from "@/app/Hooks/useApi";
+import OfficeTimings from "./OfficeTimings";
 
 /* ─────────────────────────── types ─────────────────────────── */
 interface Department {
@@ -66,7 +67,7 @@ function LevelBadge({ level }: { level: number }) {
 /* ═══════════════════════════════════════════════════════════════ */
 export default function OrganizationManagement() {
     const api = useApi();
-    const [activeTab, setActiveTab] = useState<"departments" | "designations">("departments");
+    const [activeTab, setActiveTab] = useState<"departments" | "designations" | "timings">("departments");
 
     /* ── department state ── */
     const [departments, setDepartments] = useState<Department[]>([]);
@@ -322,20 +323,22 @@ export default function OrganizationManagement() {
             {/* ── tabs ── */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <div className="flex border-b border-gray-100">
-                    {(["departments", "designations"] as const).map((tab) => (
+                    {(["departments", "designations", "timings"] as const).map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`flex-1 sm:flex-none px-6 py-3.5 text-sm font-medium capitalize transition-colors ${activeTab === tab
+                            className={`flex-1 sm:flex-none px-4 sm:px-6 py-3.5 text-sm font-medium capitalize transition-colors ${activeTab === tab
                                     ? "text-blue-600 border-b-2 border-blue-600 bg-blue-50/40"
                                     : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
                                 }`}
                         >
-                            {tab}
-                            <span className={`ml-2 inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${activeTab === tab ? "bg-blue-100 text-blue-600" : "bg-gray-100 text-gray-500"
-                                }`}>
-                                {tab === "departments" ? departments.length : designations.length}
-                            </span>
+                            {tab === "timings" ? "Office Timings" : tab}
+                            {tab !== "timings" && (
+                                <span className={`ml-2 inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${activeTab === tab ? "bg-blue-100 text-blue-600" : "bg-gray-100 text-gray-500"
+                                    }`}>
+                                    {tab === "departments" ? departments.length : designations.length}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>
@@ -561,6 +564,9 @@ export default function OrganizationManagement() {
                         )}
                     </>
                 )}
+
+                {/* ════════ OFFICE TIMINGS TAB ════════ */}
+                {activeTab === "timings" && <OfficeTimings />}
             </div>
 
             {/* ════════════════ DEPARTMENT MODAL ════════════════ */}

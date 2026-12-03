@@ -10,7 +10,7 @@ interface SidebarProps {
   logout: () => void;
 }
 
-import { LayoutDashboard, Users, Calendar, ClipboardCheck } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, ClipboardCheck, Wallet, IndianRupee, CalendarDays } from "lucide-react";
 
 export const ADMIN_MENU = [
   {
@@ -37,6 +37,15 @@ export const ADMIN_MENU = [
     href: "/admin/attendance-management",
     icon: ClipboardCheck,
   },
+  // TEMPORARILY HIDDEN: Payroll
+  // {
+  //   title: "Payroll",
+  //   icon: Wallet,
+  //   submenu: [
+  //     { title: "Salary", href: "/admin/payroll/salary", icon: IndianRupee },
+  //     { title: "Holidays", href: "/admin/payroll/holidays", icon: CalendarDays },
+  //   ],
+  // },
 ];
 
 export default function Sidebar({
@@ -48,6 +57,7 @@ export default function Sidebar({
   const pathname = usePathname();
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({
     Staffing: true,
+    Payroll: true,
   });
 
   const toggleSubmenu = (title: string) => {

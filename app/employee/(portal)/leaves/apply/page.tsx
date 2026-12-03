@@ -15,7 +15,9 @@ export default function ApplyLeavePage() {
     fromDate: "",
     toDate: "",
     reason: "",
+    isHalfDay: false,
   });
+  const singleDay = !!formData.fromDate && formData.fromDate === formData.toDate;
 
   /* ================= FETCH LEAVE BALANCE ================= */
 
@@ -61,15 +63,20 @@ export default function ApplyLeavePage() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(formData),
+          body: JSON.stringify({ ...formData, isHalfDay: singleDay && formData.isHalfDay }),
         },
       );
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
 
-      toast.success("Leave request submitted successfully");
-      setFormData({ fromDate: "", toDate: "", reason: "" });
+      const days = data.data?.totalDays;
+      toast.success(
+        days !== undefined
+          ? `Leave request for ${days} working day${days === 1 ? "" : "s"} submitted`
+          : "Leave request submitted successfully",
+      );
+      setFormData({ fromDate: "", toDate: "", reason: "", isHalfDay: false });
       fetchBalance();
     } catch (err: any) {
       toast.error(err.message);
@@ -115,9 +122,26 @@ export default function ApplyLeavePage() {
                 setFormData({ ...formData, toDate: e.target.value })
               }
               required
+              min={formData.fromDate || undefined}
               className="input-field"
             />
           </div>
+
+          {singleDay && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={formData.isHalfDay}
+                onChange={(e) => setFormData({ ...formData, isHalfDay: e.target.checked })}
+              />
+              Half day
+            </label>
+          )}
+
+          <p className="text-xs text-gray-500">
+            Only working days are counted. Sundays and company holidays are skipped. If your
+            balance runs out, the extra days are unpaid.
+          </p>
 
           <textarea
             placeholder="Reason for leave"

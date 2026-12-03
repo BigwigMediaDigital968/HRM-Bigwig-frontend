@@ -7,6 +7,8 @@ import PasswordManager from "./PasswordManager";
 import AddEmployee from "../components/AddEmployee";
 import { useApi } from "@/app/Hooks/useApi";
 import { ChevronDown, FileText } from "lucide-react";
+import { toast } from "react-toastify";
+import { EMPLOYMENT_TYPES, employmentTypeLabel, formatDate, toDateInput } from "@/app/utils/format";
 
 /* ─────────────────────────── types ─────────────────────────── */
 interface EmployeeDetailsRecord {
@@ -17,13 +19,16 @@ interface EmployeeDetailsRecord {
   pan?: { url: string };
 }
 
-interface Employee {
+export interface Employee {
   _id: string;
   employeeId: string;
   email: string;
   role: string;
   isActive: boolean;
   verificationStatus: "PENDING" | "APPROVED" | "REJECTED";
+  joiningDate?: string | null;
+  employmentType?: string;
+  password: string;
   designation?: { _id?: string; name?: string; title?: string } | null;
   department?: { _id?: string; name?: string; title?: string } | null;
   reportingManager?: {
@@ -153,6 +158,8 @@ export default function EmployeeManagement() {
     designation: "",
     department: "",
     reportingManager: "",
+    joiningDate: "",
+    employmentType: "FULL_TIME",
   });
 
   const [dropdowns, setDropdowns] = useState({
@@ -183,7 +190,9 @@ export default function EmployeeManagement() {
     try {
       setEmpLoading(true);
       const data = await api("/api/admin/employees");
+      console.log(data)
       const normalizedEmployees = (data?.data ?? []).map(normalizeEmployee);
+      console.log("normalizedEmployees", normalizedEmployees)
       setEmployees(normalizedEmployees);
     } catch (e) {
       console.error(e);
@@ -244,10 +253,13 @@ export default function EmployeeManagement() {
         designation: rawEmployee.designation?._id || "",
         department: rawEmployee.department?._id || "",
         reportingManager: rawEmployee.reportingManager?._id || "",
+        joiningDate: toDateInput(rawEmployee.joiningDate),
+        employmentType: rawEmployee.employmentType || "FULL_TIME",
       });
+      setIsEditing(false);
       setModalOpen(true);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      toast.error(e.message);
     }
   };
 
@@ -258,11 +270,13 @@ export default function EmployeeManagement() {
       setActionLoading(true);
       // console.log("Updating assignment with", editForm);
 
+      // Don't send an empty joining date (older employees may not have one yet)
+      const { joiningDate, ...rest } = editForm;
       await api(
         `/api/admin/employee/${selectedEmployee.employeeId}/assignment`,
         {
           method: "PUT",
-          body: JSON.stringify(editForm),
+          body: JSON.stringify(joiningDate ? editForm : rest),
         }
       );
 
@@ -276,8 +290,9 @@ export default function EmployeeManagement() {
       await fetchEmployees();
 
       setIsEditing(false);
-    } catch (error) {
-      console.error(error);
+      toast.success("Employee updated");
+    } catch (error: any) {
+      toast.error(error.message);
     } finally {
       setActionLoading(false);
     }
@@ -293,8 +308,8 @@ export default function EmployeeManagement() {
       });
       await fetchEmployees();
       setModalOpen(false);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setActionLoading(false);
     }
@@ -309,8 +324,8 @@ export default function EmployeeManagement() {
         body: JSON.stringify({ isActive: !currentStatus }),
       });
       await fetchEmployees();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setActionLoading(false);
     }
@@ -325,10 +340,10 @@ export default function EmployeeManagement() {
         method: "PUT",
         body: JSON.stringify({ password: newPassword }),
       });
-      await fetchEmployees();
+      toast.success("Password updated");
       setModalOpen(false);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      toast.error(e.message);
     } finally {
       setPasswordLoading(false);
     }
@@ -612,6 +627,8 @@ export default function EmployeeManagement() {
                       {!isEditing ? (
                         <div className="flex flex-col gap-4">
                           <InfoRow label="Role" value={selectedEmployee.role} />
+                          <InfoRow label="Joining Date" value={selectedEmployee.joiningDate ? formatDate(selectedEmployee.joiningDate) : undefined} />
+                          <InfoRow label="Type" value={employmentTypeLabel(selectedEmployee.employmentType)} />
                           <InfoRow
                             label="Designation"
                             value={selectedEmployee.designation?.title ?? selectedEmployee.designation?.name}
@@ -664,6 +681,18 @@ export default function EmployeeManagement() {
                             <select value={editForm.reportingManager} onChange={(e) => setEditForm((prev) => ({ ...prev, reportingManager: e.target.value, }))} className="w-full border rounded-lg px-3 py-2" >
                               <option value="">Select Manager</option>
                               {employees.filter((e) => e._id !== selectedEmployee._id).map((emp) => (<option key={emp._id} value={emp._id}> {emp.employeeDetails?.name || emp.email} </option>))}
+                            </select>
+                          </div>
+                          {/* Joining Date */}
+                          <div>
+                            <label htmlFor="edit-joining-date" className="block text-sm font-medium mb-1"> Joining Date </label>
+                            <input id="edit-joining-date" type="date" value={editForm.joiningDate} onChange={(e) => setEditForm((prev) => ({ ...prev, joiningDate: e.target.value }))} className="w-full border rounded-lg px-3 py-2" />
+                          </div>
+                          {/* Employment Type */}
+                          <div>
+                            <label htmlFor="edit-employment-type" className="block text-sm font-medium mb-1"> Employment Type </label>
+                            <select id="edit-employment-type" value={editForm.employmentType} onChange={(e) => setEditForm((prev) => ({ ...prev, employmentType: e.target.value }))} className="w-full border rounded-lg px-3 py-2" >
+                              {EMPLOYMENT_TYPES.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
                             </select>
                           </div>
                         </div>
@@ -761,6 +790,7 @@ export default function EmployeeManagement() {
                 <div className="rounded-xl border border-gray-100 p-4">
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Password</p>
                   <PasswordManager
+                    key={selectedEmployee._id}
                     selectedEmployee={selectedEmployee}
                     onSave={handleUpdatePassword}
                     isLoading={passwordLoading}
@@ -800,8 +830,6 @@ export default function EmployeeManagement() {
           </div>
         )}
       </div>
-
-
     </>
   );
 }

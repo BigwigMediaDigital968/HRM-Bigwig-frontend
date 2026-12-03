@@ -3,6 +3,7 @@
 import { useAuth } from "@/app/context/AuthContext";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { formatDate, formatDays } from "@/app/utils/format";
 
 export default function CancelLeavePage() {
   const { token } = useAuth();
@@ -51,7 +52,7 @@ export default function CancelLeavePage() {
         throw new Error(data.message || "Cancellation failed");
       }
 
-      toast.success("Cancellation request sent successfully");
+      toast.success(data.message || "Cancellation request sent successfully");
       fetchLeaves(); // refresh table
     } catch (err: any) {
       toast.error(err.message);
@@ -65,27 +66,59 @@ export default function CancelLeavePage() {
       <h3 className="text-lg font-semibold mb-6">My Leave Requests</h3>
 
       <div className="space-y-4">
+        {leaves.length === 0 && (
+          <p className="text-sm text-gray-500">You haven&apos;t applied for any leave yet.</p>
+        )}
         {leaves.map((leave) => (
           <div
             key={leave._id}
-            className="border rounded-xl p-6 flex justify-between items-center"
+            className="border rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4"
           >
-            <div>
+            <div className="min-w-0">
               <p className="font-medium">
-                {new Date(leave.fromDate).toDateString()} -{" "}
-                {new Date(leave.toDate).toDateString()}
+                {formatDate(leave.fromDate)}
+                {leave.fromDate !== leave.toDate && <> – {formatDate(leave.toDate)}</>}
+                {leave.isHalfDay && " (half day)"}
               </p>
-              <p className="text-sm text-gray-500">
-                {leave.totalDays} days • {leave.reason}
+              <p className="text-sm text-gray-500 break-words">
+                {formatDays(leave.totalDays)} • {leave.reason}
               </p>
-              <StatusBadge status={leave.status} />
+              {leave.status === "APPROVED" && leave.unpaidDays > 0 && (
+                <p className="text-sm text-amber-700">
+                  {leave.paidDays} paid, {leave.unpaidDays} unpaid (not enough balance)
+                </p>
+              )}
+              {leave.adminRemarks && (
+                <p className="text-sm text-gray-500">Admin: {leave.adminRemarks}</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <StatusBadge status={leave.status} />
+                {leave.cancellationStatus === "REQUESTED" && (
+                  <span className="inline-block mt-2 px-3 py-1 text-xs rounded-full font-medium bg-orange-100 text-orange-700">
+                    Cancellation pending
+                  </span>
+                )}
+                {leave.cancellationStatus === "REJECTED" && (
+                  <span className="inline-block mt-2 px-3 py-1 text-xs rounded-full font-medium bg-red-50 text-red-600">
+                    Cancellation declined{leave.cancellationRemarks ? `: ${leave.cancellationRemarks}` : ""}
+                  </span>
+                )}
+              </div>
             </div>
 
+            {leave.status === "PENDING" && (
+              <button
+                onClick={() => handleCancelRequest(leave._id)}
+                className="shrink-0 px-4 py-2 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
+              >
+                Withdraw
+              </button>
+            )}
             {leave.status === "APPROVED" &&
-              leave.cancellationStatus === "NONE" && (
+              leave.cancellationStatus !== "REQUESTED" && (
                 <button
                   onClick={() => handleCancelRequest(leave._id)}
-                  className="px-4 py-2 text-sm bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition"
+                  className="shrink-0 px-4 py-2 text-sm bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition"
                 >
                   Request Cancel
                 </button>

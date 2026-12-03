@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 
@@ -271,10 +271,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   /* ---------- Logout ---------- */
-  const logout = () => {
+  // Stable reference (useApi depends on it). Which session to clear is read
+  // from the URL, the same way the session is restored.
+  const logout = useCallback(() => {
     setUser(null);
     setToken(null);
-    if (user?.role === "ADMIN") {
+    if (window.location.pathname.startsWith("/admin")) {
       localStorage.removeItem("hrm_admin_user");
       localStorage.removeItem("hrm_admin_token");
     } else {
@@ -284,7 +286,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     toast.info("Logged out");
     router.replace("/");
-  };
+  }, [router]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, logout }}>

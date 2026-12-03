@@ -29,7 +29,23 @@ interface TodayRecord {
   earlyCheckoutReason?: string;
   earlyCheckoutStatus?: "PENDING" | "APPROVED" | "REJECTED" | "NOT_APPLICABLE";
   isEarlyCheckout?: boolean;
-  workingHours?: { minutes: number; formatted: string };
+  workingHours?: number;
+  timings?: { minWorkMinutes?: number };
+}
+
+interface Timings {
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  minWorkMinutes: number;
+  lateAfter: string;
+}
+
+interface TodayData {
+  date: string;
+  isWorkingDay: boolean;
+  timings: Timings;
+  record: TodayRecord | null;
 }
 
 interface MarkAttendanceButtonProps {
@@ -73,7 +89,27 @@ const DELAY_BADGE: Record<string, { label: string; cls: string }> = {
   },
 };
 
-const EARLY_CHECKOUT_MINUTES = 8 * 60 + 30;
+// "10:45" -> 645
+const toMinutes = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m;
+};
+
+// Minutes since midnight in India, whatever the device timezone
+const istMinutesNow = () =>
+  Math.floor(((Date.now() + 330 * 60000) % 86400000) / 60000);
+
+// "10:45" -> "10:45 AM"
+const formatClock = (time?: string) => {
+  if (!time) return "--:--";
+  const mins = toMinutes(time);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
+const formatMinutes = (mins: number) =>
+  `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ""}`;
 
 const getElapsedMinutes = (checkIn?: string) => {
   if (!checkIn) return null;
@@ -94,18 +130,9 @@ export default function MarkAttendanceButton({
   const [loading, setLoading] = useState(false);
   const [fetchingStatus, setFetchingStatus] = useState(true);
   const [mode, setMode] = useState<"WFO" | "WFH">("WFO");
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}`;
-  });
+  const [today, setToday] = useState<TodayData | null>(null);
   const [delayReason, setDelayReason] = useState("");
-  const [isLate, setIsLate] = useState(false);
-  const [alreadyMarked, setAlreadyMarked] = useState(false);
-  const [checkoutDone, setCheckoutDone] = useState(false);
-  const [todayRecord, setTodayRecord] = useState<TodayRecord | null>(null);
+  const [nowMinutes, setNowMinutes] = useState(istMinutesNow);
   const [liveWorkingTime, setLiveWorkingTime] = useState("—");
 
   // Early checkout modal state
@@ -113,16 +140,14 @@ export default function MarkAttendanceButton({
   const [earlyCheckoutStep, setEarlyCheckoutStep] = useState<"reason" | "confirm">("reason");
   const [earlyCheckoutReason, setEarlyCheckoutReason] = useState("");
 
-  // Use local date (not UTC) to avoid IST timezone off-by-one
-  const localToday = (() => {
-    const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}`;
-  })();
-
-  const isToday = selectedDate === localToday;
+  const timings = today?.timings;
+  const todayRecord = today?.record ?? null;
+  const alreadyMarked = !!todayRecord;
+  const checkoutDone = !!todayRecord?.checkOutTime;
+  const isLate = !!timings && nowMinutes > toMinutes(timings.lateAfter);
+  // The record keeps the minimum that applied when you checked in
+  const minWorkMinutes =
+    todayRecord?.timings?.minWorkMinutes ?? timings?.minWorkMinutes ?? 510;
 
   /* live clock — ticks every 30s while checked in */
   useEffect(() => {
@@ -134,60 +159,33 @@ export default function MarkAttendanceButton({
     return () => clearInterval(id);
   }, [todayRecord]);
 
-  /* late detector */
+  /* late detector — office timings come from the server */
   useEffect(() => {
-    const checkLate = () => {
-      const now = new Date();
-      const lateTime = new Date();
-      lateTime.setHours(10, 45, 0, 0);
-      setIsLate(now > lateTime);
-    };
-    checkLate();
-    const id = setInterval(checkLate, 60000);
+    const id = setInterval(() => setNowMinutes(istMinutesNow()), 30000);
     return () => clearInterval(id);
   }, []);
 
-  /* fetch record for selected date */
+  /* today's record and office timings */
   const fetchStatus = useCallback(async () => {
     if (!token) return;
-    setFetchingStatus(true);
     try {
-      const month = selectedDate.slice(0, 7);
-      const res = await fetch(
-        `${API}/api/attendance/my-attendance?month=${month}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
+      const res = await fetch(`${API}/api/attendance/today`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json();
       if (data.success) {
-        const entry = (
-          data.data as Array<TodayRecord & { date?: string }>
-        ).find((r) => {
-          const d = new Date(r.date ?? "");
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, "0");
-          const dd = String(d.getDate()).padStart(2, "0");
-          return `${yyyy}-${mm}-${dd}` === selectedDate;
-        });
-        if (entry) {
-          setAlreadyMarked(true);
-          setCheckoutDone(!!entry.checkOutTime);
-          setTodayRecord(entry);
-          setLiveWorkingTime(
-            calcWorkingHours(entry.checkInTime, entry.checkOutTime),
-          );
-        } else {
-          setAlreadyMarked(false);
-          setCheckoutDone(false);
-          setTodayRecord(null);
-          setLiveWorkingTime("—");
-        }
+        const next = data.data as TodayData;
+        setToday(next);
+        setLiveWorkingTime(
+          calcWorkingHours(next.record?.checkInTime, next.record?.checkOutTime),
+        );
       }
     } catch {
       /* silent */
     } finally {
       setFetchingStatus(false);
     }
-  }, [token, selectedDate]);
+  }, [token]);
 
   useEffect(() => {
     fetchStatus();
@@ -196,32 +194,25 @@ export default function MarkAttendanceButton({
   /* mark attendance */
   const handleMark = () => {
     if (!token) return toast.error("Unauthorized. Please log in.");
-    if (!selectedDate) return toast.warning("Please select a date.");
-    if (isLate && isToday && !delayReason.trim())
+    if (isLate && !delayReason.trim())
       return toast.warning("Please provide a reason for late check-in.");
 
     if (mode === "WFO") {
       navigator.geolocation.getCurrentPosition(
         async (pos) =>
-          submitAttendance(
-            token,
-            selectedDate,
-            pos.coords.latitude,
-            pos.coords.longitude,
-          ),
+          submitAttendance(token, pos.coords.latitude, pos.coords.longitude),
         () =>
           toast.error(
             "Location permission denied. Please allow location access.",
           ),
       );
     } else {
-      submitAttendance(token, selectedDate);
+      submitAttendance(token);
     }
   };
 
   const submitAttendance = async (
     authToken: string,
-    date: string,
     lat?: number,
     lng?: number,
   ) => {
@@ -234,11 +225,10 @@ export default function MarkAttendanceButton({
           Authorization: `Bearer ${authToken}`,
         },
         body: JSON.stringify({
-          date,
           workMode: mode,
           latitude: lat,
           longitude: lng,
-          delayReason: isLate && isToday ? delayReason : "",
+          delayReason: isLate ? delayReason : "",
         }),
       });
       const data = await res.json();
@@ -247,11 +237,15 @@ export default function MarkAttendanceButton({
         return;
       }
       if (data.success) {
-        toast.success("✅ Attendance marked successfully!");
+        toast.success(data.message || "Checked in successfully");
+        setDelayReason("");
         await fetchStatus();
         onAttendanceChange?.();
       } else {
         toast.error(data.message || "Failed to mark attendance.");
+        // Device clock may differ from the server: refresh late status
+        setNowMinutes(istMinutesNow());
+        if (res.status === 409) await fetchStatus();
       }
     } catch {
       toast.error("Something went wrong. Please try again.");
@@ -338,6 +332,11 @@ export default function MarkAttendanceButton({
 
         await fetchStatus();
         onAttendanceChange?.();
+      } else if (data.isEarlyCheckout && !reason) {
+        // Server says it's early (device clock was off): ask for a reason
+        setEarlyCheckoutReason("");
+        setEarlyCheckoutStep("reason");
+        setShowEarlyCheckoutModal(true);
       } else {
         toast.error(data.message || "Checkout failed.");
       }
@@ -353,7 +352,7 @@ export default function MarkAttendanceButton({
     if (!token || !todayRecord?.checkInTime) return;
 
     const elapsedMinutes = getElapsedMinutes(todayRecord.checkInTime);
-    const isEarlyCheckout = elapsedMinutes !== null && elapsedMinutes < EARLY_CHECKOUT_MINUTES;
+    const isEarlyCheckout = elapsedMinutes !== null && elapsedMinutes < minWorkMinutes;
 
     if (isEarlyCheckout) {
       setEarlyCheckoutReason("");
@@ -400,7 +399,7 @@ export default function MarkAttendanceButton({
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-gray-900">Please provide a reason</p>
                   <p className="text-sm text-gray-500">
-                    Your working time is below 8h 30m today. This checkout request will be sent to your admin for approval.
+                    Your working time is below {formatMinutes(minWorkMinutes)} today. This checkout request will be sent to your admin for approval.
                   </p>
                 </div>
 
@@ -617,15 +616,21 @@ export default function MarkAttendanceButton({
             </div>
           </div>
 
-          {/* date label */}
-          <p className="text-xs text-gray-500 text-center">
-            {new Date(selectedDate + "T00:00:00").toLocaleDateString("en-IN", {
-              weekday: "long",
-              day: "2-digit",
-              month: "long",
-              year: "numeric",
-            })}
-          </p>
+          {/* minimum hours */}
+          {!checkoutDone && (
+            <p className="text-xs text-gray-500 text-center">
+              Minimum {formatMinutes(minWorkMinutes)} before checkout
+              {todayRecord?.checkInTime && (
+                <>
+                  {" · "}full day at{" "}
+                  {new Date(
+                    new Date(todayRecord.checkInTime).getTime() +
+                      minWorkMinutes * 60000,
+                  ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </>
+              )}
+            </p>
+          )}
 
           {/* checkout CTA — show whenever checked in but not yet checked out */}
           {!checkoutDone && (
@@ -661,8 +666,25 @@ export default function MarkAttendanceButton({
             disabled
             className="w-full py-2 rounded-xl text-xs font-medium bg-gray-50 text-gray-500 cursor-not-allowed border border-dashed border-gray-200 select-none"
           >
-            ✓ Attendance already recorded for this day
+            ✓ Attendance already recorded for today
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* ─── week-off ─── */
+  if (today && !today.isWorkingDay) {
+    return (
+      <div className="bg-white rounded-2xl border shadow-sm p-5 flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
+          <Clock className="w-5 h-5 text-slate-400" />
+        </div>
+        <div>
+          <p className="font-semibold text-gray-900 text-sm">
+            Today is not a working day
+          </p>
+          <p className="text-xs text-gray-400">No check-in needed. Enjoy your day off.</p>
         </div>
       </div>
     );
@@ -696,7 +718,7 @@ export default function MarkAttendanceButton({
             </div>
           </div>
 
-          {isLate && isToday ? (
+          {isLate ? (
             <div className="flex items-center gap-1.5 text-xs text-amber-600 bg-amber-50 border border-amber-100 px-2.5 py-1 rounded-full">
               <AlertCircle className="w-3 h-3" />
               Late Check-in
@@ -709,22 +731,32 @@ export default function MarkAttendanceButton({
           )}
         </div>
 
-        {/* inputs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* date */}
-          <div>
-            <label className="text-xs font-medium text-gray-500 mb-1.5 block">
-              Date
-            </label>
-            <input
-              type="date"
-              value={selectedDate}
-              max={localToday}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full border rounded-xl px-3 py-2.5 text-sm text-gray-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-400 hover:border-blue-300 transition-colors"
-            />
+        {/* office timings */}
+        {timings && (
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="bg-gray-50 rounded-xl px-2 py-2">
+              <p className="text-[11px] text-gray-400">Office hours</p>
+              <p className="text-xs font-semibold text-gray-800 tabular-nums">
+                {formatClock(timings.startTime)} – {formatClock(timings.endTime)}
+              </p>
+            </div>
+            <div className="bg-gray-50 rounded-xl px-2 py-2">
+              <p className="text-[11px] text-gray-400">Late after</p>
+              <p className="text-xs font-semibold text-gray-800 tabular-nums">
+                {formatClock(timings.lateAfter)}
+              </p>
+            </div>
+            <div className="bg-gray-50 rounded-xl px-2 py-2">
+              <p className="text-[11px] text-gray-400">Minimum day</p>
+              <p className="text-xs font-semibold text-gray-800 tabular-nums">
+                {formatMinutes(timings.minWorkMinutes)}
+              </p>
+            </div>
           </div>
+        )}
 
+        {/* inputs */}
+        <div className="grid grid-cols-1 gap-3">
           {/* work mode */}
           <div>
             <label className="text-xs font-medium text-gray-500 mb-1.5 block">
@@ -766,7 +798,7 @@ export default function MarkAttendanceButton({
         )}
 
         {/* late reason */}
-        {isLate && isToday && (
+        {isLate && (
           <div className="space-y-1.5 bg-amber-50 border border-amber-100 rounded-xl p-3">
             <label className="text-xs font-semibold text-amber-700 flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5" />

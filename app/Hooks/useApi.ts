@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useAuth } from "../context/AuthContext";
 
 export const useApi = () => {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
 
   const api = useCallback(async (path: string, opts?: RequestInit) => {
     const res = await fetch(
@@ -17,14 +17,20 @@ export const useApi = () => {
       }
     );
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+
+    // Expired session or deactivated account: send the user back to login
+    if (res.status === 401 && token) {
+      logout();
+      throw new Error(data.message || "Session expired, please log in again");
+    }
 
     if (!res.ok) {
       throw new Error(data.message || "Something went wrong");
     }
 
     return data;
-  }, [token]);
+  }, [token, logout]);
 
   return api;
 };

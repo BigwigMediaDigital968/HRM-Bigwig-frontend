@@ -14,6 +14,8 @@ const PasswordManager: React.FC<PasswordManagerProps> = ({ selectedEmployee, onS
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [copied, setCopied] = useState<boolean>(false);
 
+    console.log("selectedEmployee", selectedEmployee);
+
     // Generate random password (Length 7-8)
     const generatePassword = (): void => {
         const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@$&";

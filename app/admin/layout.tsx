@@ -22,7 +22,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pageTitle = useMemo(() => {
     if (pathname.includes("dashboard")) return "Dashboard";
     if (pathname.includes("employees")) return "Employee Directory";
-    if (pathname.includes("leave-management")) return "Leave Requests";
+    if (pathname.includes("leave-management")) return "Leave Management";
+    if (pathname.includes("payroll/salary")) return "Salary";
+    if (pathname.includes("payroll/holidays")) return "Holidays";
     if (pathname.includes("attendance")) return "Attendance Tracking";
     return "Admin Panel";
   }, [pathname]);

@@ -18,6 +18,8 @@ interface LeaveRow {
   fromDate: string;
   toDate: string;
   isHalfDay?: boolean;
+  halfDaySession?: "FIRST" | "SECOND";
+  changes?: { at: string; oldDays: number; newDays: number; reason: string }[];
   totalDays: number;
   paidDays?: number;
   unpaidDays?: number;
@@ -183,10 +185,19 @@ function RequestsTab() {
                   <td className="px-4 py-3 sm:px-6 whitespace-nowrap">
                     {formatDate(leave.fromDate)}
                     {leave.fromDate !== leave.toDate && <> – {formatDate(leave.toDate)}</>}
-                    {leave.isHalfDay && <span className="ml-2 text-xs text-blue-600">Half day</span>}
+                    {leave.isHalfDay && (
+                      <span className="ml-2 text-xs text-blue-600">
+                        Half day · {leave.halfDaySession === "SECOND" ? "2nd" : "1st"} half
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 sm:px-6">
                     <p className="font-medium">{formatDays(leave.totalDays)}</p>
+                    {leave.changes?.length ? (
+                      <p className="text-xs text-blue-700" title={leave.changes.map((c) => c.reason).join(" · ")}>
+                        Recounted (was {formatDays(leave.changes[0].oldDays)})
+                      </p>
+                    ) : null}
                     {leave.status === "APPROVED" && leave.unpaidDays !== undefined && (
                       <p className="text-xs text-gray-500">
                         {leave.paidDays} paid{leave.unpaidDays ? <span className="text-red-600"> · {leave.unpaidDays} unpaid</span> : null}
@@ -229,7 +240,7 @@ function RequestsTab() {
             <dd>
               {formatDate(reviewing.fromDate)}
               {reviewing.fromDate !== reviewing.toDate && <> – {formatDate(reviewing.toDate)}</>}
-              {reviewing.isHalfDay && " (half day)"}
+              {reviewing.isHalfDay && ` (half day, ${reviewing.halfDaySession === "SECOND" ? "second" : "first"} half)`}
             </dd>
             <dt className="text-gray-500">Working days</dt>
             <dd>{formatDays(reviewing.totalDays)}</dd>

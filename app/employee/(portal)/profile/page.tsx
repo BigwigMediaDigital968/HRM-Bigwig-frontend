@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import MyWorkWeekCard from "@/app/components/work-week/MyWorkWeekCard";
 
 export default function EmployeeProfilePage() {
   const { user } = useAuth();
@@ -151,6 +152,8 @@ export default function EmployeeProfilePage() {
                     <InfoRow icon={<FileText size={20} />} label="Employee ID" value={employeeId} />
                   </div>
                 </div>
+
+                <MyWorkWeekCard />
 
                 {/* Employment — only render if any field exists */}
                 {(department || designation || reportingManager) && (

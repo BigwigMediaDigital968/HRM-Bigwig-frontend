@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useApi } from "@/app/Hooks/useApi";
 import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import OfficeTimings from "./OfficeTimings";
+import WorkWeeks from "./WorkWeeks";
+import { useWorkWeeks } from "@/app/Hooks/useWorkWeeks";
 
 /* ─────────────────────────── types ─────────────────────────── */
 interface Department {
@@ -69,7 +71,8 @@ function LevelBadge({ level }: { level: number }) {
 export default function OrganizationManagement() {
     const api = useApi();
     const invalidate = useInvalidate();
-    const [activeTab, setActiveTab] = useState<"departments" | "designations" | "timings">("departments");
+    const [activeTab, setActiveTab] = useState<"departments" | "designations" | "workweeks" | "timings">("departments");
+    const { data: workWeeks = [] } = useWorkWeeks();
 
     /* ── department state ── */
     const deptQ = useApiQuery<Department[]>("/api/admin/departments");
@@ -300,21 +303,21 @@ export default function OrganizationManagement() {
 
             {/* ── tabs ── */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                <div className="flex border-b border-gray-100">
-                    {(["departments", "designations", "timings"] as const).map((tab) => (
+                <div className="no-scrollbar flex overflow-x-auto border-b border-gray-100">
+                    {(["departments", "designations", "workweeks", "timings"] as const).map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`flex-1 sm:flex-none px-4 sm:px-6 py-3.5 text-sm font-medium capitalize transition-colors ${activeTab === tab
+                            className={`flex-1 sm:flex-none whitespace-nowrap px-4 sm:px-6 py-3.5 text-sm font-medium capitalize transition-colors ${activeTab === tab
                                     ? "text-blue-600 border-b-2 border-blue-600 bg-blue-50/40"
                                     : "text-gray-500 hover:text-gray-700 hover:bg-gray-50"
                                 }`}
                         >
-                            {tab === "timings" ? "Office Settings" : tab}
+                            {tab === "timings" ? "Office Settings" : tab === "workweeks" ? "Work Weeks" : tab}
                             {tab !== "timings" && (
                                 <span className={`ml-2 inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${activeTab === tab ? "bg-blue-100 text-blue-600" : "bg-gray-100 text-gray-500"
                                     }`}>
-                                    {tab === "departments" ? departments.length : designations.length}
+                                    {tab === "departments" ? departments.length : tab === "designations" ? designations.length : workWeeks.length}
                                 </span>
                             )}
                         </button>
@@ -544,6 +547,7 @@ export default function OrganizationManagement() {
                 )}
 
                 {/* ════════ OFFICE SETTINGS TAB (timings + location) ════════ */}
+                {activeTab === "workweeks" && <WorkWeeks />}
                 {activeTab === "timings" && <OfficeTimings />}
             </div>
 

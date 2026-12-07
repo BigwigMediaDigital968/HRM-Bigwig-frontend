@@ -47,7 +47,7 @@ export default function CancelLeavePage() {
               <p className="font-medium">
                 {formatDate(leave.fromDate)}
                 {leave.fromDate !== leave.toDate && <> – {formatDate(leave.toDate)}</>}
-                {leave.isHalfDay && " (half day)"}
+                {leave.isHalfDay && ` (half day, ${leave.halfDaySession === "SECOND" ? "second" : "first"} half off)`}
               </p>
               <p className="text-sm text-gray-500 break-words">
                 {formatDays(leave.totalDays)} • {leave.reason}
@@ -56,6 +56,15 @@ export default function CancelLeavePage() {
                 <p className="text-sm text-amber-700">
                   {leave.paidDays} paid, {leave.unpaidDays} unpaid (not enough balance)
                 </p>
+              )}
+              {/* Day count changed later (work week or holiday change) */}
+              {leave.changes?.map((c: { at: string; oldDays: number; newDays: number; reason: string }) => (
+                <p key={c.at} className="text-xs text-blue-700">
+                  Recounted {formatDays(c.oldDays)} → {formatDays(c.newDays)}: {c.reason}
+                </p>
+              ))}
+              {leave.cancelledBy === "SYSTEM" && leave.cancellationRemarks && (
+                <p className="text-xs text-gray-500">Cancelled automatically. {leave.cancellationRemarks}</p>
               )}
               {leave.adminRemarks && (
                 <p className="text-sm text-gray-500">Admin: {leave.adminRemarks}</p>

@@ -14,10 +14,15 @@ import {
   Timer,
   MapPin,
   LogOut,
+  Plane,
+  PartyPopper,
 } from "lucide-react";
 import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
+import type { WorkWeekSummary } from "@/app/types/workWeek";
 import { keepPreviousData } from "@tanstack/react-query";
 import MarkAttendanceButton from "./MarkAttendanceButton";
+import MonthDays, { NotableDays } from "@/app/components/attendance/MonthDays";
+import type { MyMonthSummary } from "@/app/types/attendance";
 
 
 /* ─────────────── types ─────────────── */
@@ -44,17 +49,7 @@ interface AttendanceRecord {
   workingHours?: number;
 }
 
-interface AttendanceSummary {
-  month: string;
-  totalDays: number;
-  totalWorkingDays: number;
-  presentDays: number;
-  absentDays: number;
-  lateDays?: number;
-  wfhDays?: number;
-  wfoDays?: number;
-  earlyCheckoutDays?: number;
-}
+type AttendanceSummary = MyMonthSummary & { earlyCheckoutDays?: number };
 
 /* ─────────────── helpers ─────────────── */
 
@@ -131,7 +126,8 @@ function SummaryCard({
   icon,
   iconBg,
   valueColor = "text-gray-900",
-}: SummaryCardProps) {
+  hint,
+}: SummaryCardProps & { hint?: string }) {
   return (
     <div className="bg-white flex gap-2 items-center md:block rounded-2xl border shadow-sm p-2 sm:p-4 hover:shadow-md transition-shadow cursor-default">
       <div
@@ -142,6 +138,7 @@ function SummaryCard({
       <div className="flex flex-col item-end">
         <p className={`text-sm md:text-2xl font-bold tabular-nums ${valueColor}`}>{value}</p>
         <p className="text-xs text-gray-400 mt-0.5">{label}</p>
+        {hint && <p className="text-[11px] text-gray-400">{hint}</p>}
       </div>
     </div>
   );
@@ -151,6 +148,8 @@ function SummaryCard({
 
 export default function AttendancePage() {
   const invalidate = useInvalidate();
+  // Shown under "Working Days" so the number makes sense
+  const { data: myWeek } = useApiQuery<WorkWeekSummary>("/api/work-weeks/me", { staleTime: 5 * 60_000 });
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(
     new Date().toISOString().slice(0, 7),
@@ -234,9 +233,10 @@ export default function AttendancePage() {
 
       {/* summary cards */}
       {summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <SummaryCard
             label="Working Days"
+            hint={myWeek?.label}
             value={summary.totalWorkingDays}
             icon={<CalendarDays className="w-4 h-4 text-blue-600" />}
             iconBg="bg-blue-50"
@@ -249,6 +249,14 @@ export default function AttendancePage() {
             valueColor="text-emerald-700"
           />
           <SummaryCard
+            label="On Leave"
+            hint={summary.unpaidLeaveDays > 0 ? `${summary.unpaidLeaveDays} unpaid` : undefined}
+            value={summary.leaveDays}
+            icon={<Plane className="w-4 h-4 text-violet-600" />}
+            iconBg="bg-violet-50"
+            valueColor={summary.leaveDays > 0 ? "text-violet-700" : "text-gray-900"}
+          />
+          <SummaryCard
             label="Absent"
             value={summary.absentDays}
             icon={<XCircle className="w-4 h-4 text-red-500" />}
@@ -256,6 +264,12 @@ export default function AttendancePage() {
             valueColor={
               summary.absentDays > 0 ? "text-red-600" : "text-gray-900"
             }
+          />
+          <SummaryCard
+            label="Holidays"
+            value={summary.holidays}
+            icon={<PartyPopper className="w-4 h-4 text-amber-500" />}
+            iconBg="bg-amber-50"
           />
           <SummaryCard
             label="Late Days"
@@ -266,14 +280,29 @@ export default function AttendancePage() {
               (summary.lateDays ?? 0) > 0 ? "text-amber-600" : "text-gray-900"
             }
           />
-          <SummaryCard
-            label="WFH Days"
-            value={summary.wfhDays ?? 0}
-            icon={<Home className="w-4 h-4 text-violet-500" />}
-            iconBg="bg-violet-50"
-          />
         </div>
       )}
+
+      {/* the month, one colour per day */}
+      {summary?.days?.length ? (
+        <div className="bg-white rounded-2xl border shadow-sm p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold text-gray-900">
+              {new Date(selectedMonth + "-01").toLocaleDateString("en-IN", { month: "long", year: "numeric" })}
+            </h3>
+            <p className="text-xs text-gray-400">Hover a day to see what it counted as</p>
+          </div>
+          <div className="grid gap-6 md:grid-cols-[minmax(0,28rem)_1fr]">
+            <MonthDays days={summary.days} />
+            <div className="min-w-0">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">Days to note</p>
+              <div className="max-h-72 overflow-y-auto pr-1">
+                <NotableDays days={summary.days} />
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* records table */}
       <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
@@ -606,10 +635,7 @@ export default function AttendancePage() {
             <span>
               Attendance Rate:{" "}
               <strong className="text-gray-700">
-                {summary.totalDays > 0
-                  ? Math.round((summary.presentDays / summary.totalDays) * 100)
-                  : 0}
-                %
+                {summary.attendancePct}%
               </strong>
             </span>
             <span>

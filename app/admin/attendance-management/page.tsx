@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import type { DayTotals } from "@/app/types/attendance";
 import {
   Users,
   CheckCircle,
@@ -62,19 +63,11 @@ const displayName = (
   emp?: { employeeId?: string } | null,
 ) => name || emp?.employeeId || "—";
 
-interface EmployeeSummary {
-  employeeId: string;
-  employee: any;
+// One row per active employee; leave and holidays come from the server's day calendar
+type EmployeeSummary = DayTotals & {
+  employee: { _id: string; employeeId?: string; email?: string };
   employeeName?: string | null;
-  email: string;
-  presentDays: number;
-  absentDays: number;
-  lateDays: number;
-  wfhDays: number;
-  wfoDays: number;
-  totalDays: number;
-  workingDays?: number;
-}
+};
 
 type ActiveTab = "records" | "summary" | "pending";
 
@@ -488,9 +481,10 @@ export default function AdminAttendancePage() {
                   <thead className="bg-gray-50 text-xs capitalize text-gray-400 tracking-wide">
                     <tr>
                       <th className="px-6 py-3">Employee</th>
-                      <th className="px-6 py-3 text-center">
-                        Present / Absent
-                      </th>
+                      <th className="px-6 py-3 text-center" title="Working days up to today: present + leave + absent">Days so far</th>
+                      <th className="px-6 py-3 text-center">Present</th>
+                      <th className="px-6 py-3 text-center">Leave</th>
+                      <th className="px-6 py-3 text-center">Absent</th>
                       <th className="px-6 py-3 text-center">Late</th>
                       <th className="px-6 py-3 text-center">WFH</th>
                       <th className="px-6 py-3 text-center">WFO</th>
@@ -501,7 +495,7 @@ export default function AdminAttendancePage() {
                     {loading ? (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={9}
                           className="px-6 py-10 text-center text-gray-300"
                         >
                           Loading...
@@ -510,7 +504,7 @@ export default function AdminAttendancePage() {
                     ) : summary.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={9}
                           className="px-6 py-10 text-center text-gray-300"
                         >
                           No data for this month.
@@ -518,14 +512,10 @@ export default function AdminAttendancePage() {
                       </tr>
                     ) : (
                       summary.map((emp) => {
-                        const pct =
-                          emp?.workingDays && emp?.workingDays > 0
-                            ? Math.round(
-                              (emp.presentDays / emp.workingDays) * 100,
-                            )
-                            : 0;
+                        // Paid leave counts as attended
+                        const pct = emp.attendancePct;
                         return (
-                          <tr key={emp.employeeId} className="hover:bg-gray-50">
+                          <tr key={emp.employee._id} className="hover:bg-gray-50">
                             <td className="px-6 py-4 font-medium text-gray-800">
                               <p className="text-sm">{displayName(emp.employeeName, emp.employee)}</p>
                               <p className="text-xs text-gray-500 font-normal">
@@ -534,14 +524,27 @@ export default function AdminAttendancePage() {
                                   .join(" · ")}
                               </p>
                             </td>
-                            <td className="px-6 py-4 text-center">
-                              <span className="text-green-600 font-semibold">
-                                {emp.presentDays}
-                              </span>
-                              {" / "}
-                              <span className="text-red-500 font-semibold">
-                                {emp.absentDays}
-                              </span>
+                            <td className="px-6 py-4 text-center text-gray-600 tabular-nums">
+                              {emp.workingDays}
+                              {emp.holidays > 0 && (
+                                <span className="block text-[11px] text-amber-600">
+                                  +{emp.holidays} holiday{emp.holidays > 1 ? "s" : ""}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 text-center text-green-600 font-semibold tabular-nums">
+                              {emp.presentDays}
+                            </td>
+                            <td className="px-6 py-4 text-center tabular-nums">
+                              <span className="text-violet-600 font-semibold">{emp.leaveDays}</span>
+                              {emp.unpaidLeaveDays > 0 && (
+                                <span className="block text-[11px] text-red-500">
+                                  {emp.unpaidLeaveDays} unpaid
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 text-center text-red-500 font-semibold tabular-nums">
+                              {emp.absentDays}
                             </td>
                             <td className="px-6 py-4 text-center">
                               <span className="text-yellow-600 font-semibold">

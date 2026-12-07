@@ -45,6 +45,11 @@ interface Timings {
 interface TodayData {
   date: string;
   isWorkingDay: boolean;
+  workWeek?: { name: string; label: string };
+  // Set when check-in is closed today (week-off, holiday, full-day leave)
+  closedReason?: string | null;
+  holiday?: string | null;
+  leave?: { isHalfDay: boolean; halfDaySession: "FIRST" | "SECOND" | null } | null;
   timings: Timings;
   record: TodayRecord | null;
 }
@@ -654,18 +659,25 @@ export default function MarkAttendanceButton({
     );
   }
 
-  /* ─── week-off ─── */
-  if (today && !today.isWorkingDay) {
+  /* ─── no check-in today: week-off, holiday or full-day leave ─── */
+  if (today && today.closedReason) {
+    const weekday = new Date(`${today.date}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" });
+    const title = today.holiday
+      ? `Holiday: ${today.holiday}`
+      : today.leave
+        ? "You're on leave today"
+        : `${weekday} is a week-off for you`;
+    const note = today.holiday || today.leave
+      ? "No check-in needed. Enjoy the day."
+      : `No check-in needed.${today.workWeek ? ` Your work week: ${today.workWeek.label}.` : ""}`;
     return (
       <div className="bg-white rounded-2xl border shadow-sm p-5 flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
           <Clock className="w-5 h-5 text-slate-400" />
         </div>
         <div>
-          <p className="font-semibold text-gray-900 text-sm">
-            Today is not a working day
-          </p>
-          <p className="text-xs text-gray-400">No check-in needed. Enjoy your day off.</p>
+          <p className="font-semibold text-gray-900 text-sm">{title}</p>
+          <p className="text-xs text-gray-400">{note}</p>
         </div>
       </div>
     );
@@ -711,6 +723,14 @@ export default function MarkAttendanceButton({
             </div>
           )}
         </div>
+
+        {/* half-day leave: the timings below are already cut to the half being worked */}
+        {today?.leave?.isHalfDay && (
+          <p className="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-xl px-3 py-2">
+            Half-day leave today ({today.leave.halfDaySession === "SECOND" ? "second" : "first"} half off).
+            {" "}You only need to work the {today.leave.halfDaySession === "SECOND" ? "first" : "second"} half.
+          </p>
+        )}
 
         {/* office timings */}
         {timings && (

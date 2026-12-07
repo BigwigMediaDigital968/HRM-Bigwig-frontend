@@ -11,7 +11,6 @@ import {
 
 import * as XLSX from "xlsx";
 import { useApiQuery } from "@/app/Hooks/useApiQuery";
-import { getWorkingDaysBetween } from "@/app/utils/date";
 
 
 /* export modal types */
@@ -22,6 +21,10 @@ interface PreviewSummaryRow {
     totalDays: number;
     presentDays: number;
     absentDays: number;
+    paidLeaveDays: number;
+    unpaidLeaveDays: number;
+    holidays: number;
+    attendancePct: number; // paid leave counts as attended
     lateDays: number;
     wfoDays: number;
     wfhDays: number;
@@ -46,6 +49,14 @@ type PreviewResponse = {
     totalRecords: number;
 };
 
+// [22, 27, 27] -> "22–27"; [27] -> 27
+const dayRange = (days: number[]) => {
+    if (!days.length) return "—";
+    const min = Math.min(...days);
+    const max = Math.max(...days);
+    return min === max ? min : `${min}–${max}`;
+};
+
 const defaultFrom = () => {
     const d = new Date();
     d.setDate(1);
@@ -66,7 +77,6 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
     const [activeSheet, setActiveSheet] = useState<"summary" | "daily">("summary");
     const [downloading, setDownloading] = useState(false);
 
-    //console.log("date range", fromDate, toDate, getWorkingDaysBetween(fromDate, toDate))
 
     const buildParams = () => {
         const p = new URLSearchParams();
@@ -112,18 +122,14 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
                 ["Email", employee?.email || "—"],
                 ["Total Days", employee?.totalDays || 0],
                 ["Present", employee?.presentDays || 0],
+                ["Paid Leave", employee?.paidLeaveDays || 0],
+                ["Unpaid Leave", employee?.unpaidLeaveDays || 0],
                 ["Absent", employee?.absentDays || 0],
+                ["Holidays", employee?.holidays || 0],
                 ["Late Arrivals", employee?.lateDays || 0],
                 ["WFO Days", employee?.wfoDays || 0],
                 ["WFH Days", employee?.wfhDays || 0],
-                [
-                    "Attendance %",
-                    employee?.totalDays > 0
-                        ? `${Math.round(
-                            (employee.presentDays / employee.totalDays) * 100,
-                        )}%`
-                        : "0%",
-                ],
+                ["Attendance %", `${employee?.attendancePct ?? 0}%`],
                 [],
                 [],
                 [
@@ -165,13 +171,14 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
             "Email": e.email,
             "Total Days": e.totalDays,
             "Present": e.presentDays,
+            "Paid Leave": e.paidLeaveDays,
+            "Unpaid Leave": e.unpaidLeaveDays,
             "Absent": e.absentDays,
+            "Holidays": e.holidays,
             "Late Arrivals": e.lateDays,
             "WFO Days": e.wfoDays,
             "WFH Days": e.wfhDays,
-            "Attendance %": e.totalDays > 0
-                ? `${Math.round((e.presentDays / e.totalDays) * 100)}%`
-                : "0%",
+            "Attendance %": `${e.attendancePct}%`,
         }));
         XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "Summary");
 
@@ -329,11 +336,17 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
                                     {[
                                         { label: "Employees", value: previewData.summary.length, color: "blue" },
                                         { label: "Total Records", value: previewData.totalRecords, color: "gray" },
-                                        { label: "Working Days", value: getWorkingDaysBetween(fromDate, toDate) },
+                                        // From the server: each employee's own work week, so it can be a range
+                                        { label: "Working Days", value: dayRange(previewData.summary.map((e) => e.totalDays)) },
                                         {
                                             label: "Total Present",
                                             value: previewData.summary.reduce((a, e) => a + e.presentDays, 0),
                                             color: "green",
+                                        },
+                                        {
+                                            label: "Leave Days",
+                                            value: previewData.summary.reduce((a, e) => a + e.paidLeaveDays + e.unpaidLeaveDays, 0),
+                                            color: "violet",
                                         },
                                         {
                                             label: "Total Absent",
@@ -386,14 +399,14 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
                                             <table className="w-full text-xs text-left whitespace-nowrap">
                                                 <thead className="bg-[#1E3A5F] text-white">
                                                     <tr>
-                                                        {["Employee ID", "Name", "Email", "Total Days", "Present", "Absent", "Late", "WFO", "WFH", "Attendance %"].map((h) => (
+                                                        {["Employee ID", "Name", "Email", "Total Days", "Present", "Leave", "Absent", "Holidays", "Late", "WFO", "WFH", "Attendance %"].map((h) => (
                                                             <th key={h} className="px-4 py-2.5 font-semibold tracking-wide">{h}</th>
                                                         ))}
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-gray-100">
                                                     {previewData.summary.map((row, i) => {
-                                                        const pct = row.totalDays > 0 ? Math.round((row.presentDays / row.totalDays) * 100) : 0;
+                                                        const pct = row.attendancePct;
                                                         return (
                                                             <tr key={row.employeeId} className={i % 2 === 0 ? "bg-white" : "bg-gray-50"}>
                                                                 <td className="px-4 py-2 font-medium text-gray-700">{row.employeeId}</td>
@@ -401,7 +414,12 @@ export default function ExportModal({ onClose, employees }: { onClose: () => voi
                                                                 <td className="px-4 py-2 text-gray-400">{row.email}</td>
                                                                 <td className="px-4 py-2 text-center text-gray-600">{row.totalDays}</td>
                                                                 <td className="px-4 py-2 text-center font-semibold text-green-600">{row.presentDays}</td>
+                                                                <td className="px-4 py-2 text-center font-semibold text-violet-600">
+                                                                    {row.paidLeaveDays + row.unpaidLeaveDays}
+                                                                    {row.unpaidLeaveDays > 0 && <span className="ml-1 font-normal text-red-500">({row.unpaidLeaveDays} unpaid)</span>}
+                                                                </td>
                                                                 <td className="px-4 py-2 text-center font-semibold text-red-500">{row.absentDays}</td>
+                                                                <td className="px-4 py-2 text-center text-amber-600">{row.holidays}</td>
                                                                 <td className="px-4 py-2 text-center font-semibold text-yellow-600">{row.lateDays}</td>
                                                                 <td className="px-4 py-2 text-center text-blue-600">{row.wfoDays}</td>
                                                                 <td className="px-4 py-2 text-center text-purple-600">{row.wfhDays}</td>

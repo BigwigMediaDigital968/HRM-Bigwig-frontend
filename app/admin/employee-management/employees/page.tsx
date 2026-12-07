@@ -1,12 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import PasswordManager from "./PasswordManager";
 import AddEmployee from "../components/AddEmployee";
 import { useApi } from "@/app/Hooks/useApi";
 import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
-import { ChevronDown, FileText } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText, X } from "lucide-react";
+import { useWorkWeeks } from "@/app/Hooks/useWorkWeeks";
+import type { WorkWeekHistoryEntry, WorkWeekSummary } from "@/app/types/workWeek";
+import { formatKey } from "@/app/utils/workWeek";
+import WeekStrip from "@/app/components/work-week/WeekStrip";
+import AssignWorkWeekDialog from "@/app/components/work-week/AssignWorkWeekDialog";
 import { toast } from "react-toastify";
 import { EMPLOYMENT_TYPES, employmentTypeLabel, formatDate, toDateInput } from "@/app/utils/format";
 
@@ -40,6 +46,8 @@ export interface Employee {
   } | null;
   employeeDetails?: EmployeeDetailsRecord | null;
   details?: EmployeeDetailsRecord | null;
+  workWeek?: WorkWeekSummary;
+  workWeekHistory?: WorkWeekHistoryEntry[];
 }
 
 interface RefData {
@@ -127,7 +135,16 @@ function InfoRow({
 
 
 /* ═══════════════════════════════════════════════════════════════ */
-export default function EmployeeManagement() {
+// useSearchParams needs a Suspense boundary in the App Router
+export default function EmployeeManagementPage() {
+  return (
+    <Suspense>
+      <EmployeeManagement />
+    </Suspense>
+  );
+}
+
+function EmployeeManagement() {
   const api = useApi();
   const invalidate = useInvalidate();
 
@@ -149,6 +166,15 @@ export default function EmployeeManagement() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterRole, setFilterRole] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
+  // Opened from Organization → Work Weeks with ?workWeek=<id>
+  const searchParams = useSearchParams();
+  const [filterWorkWeek, setFilterWorkWeek] = useState(() => searchParams.get("workWeek") || "ALL");
+  const { data: workWeeks = [] } = useWorkWeeks();
+
+  /* ── bulk selection (work-week assignment) ── */
+  const [selected, setSelected] = useState<string[]>([]);
+  // Who the work-week dialog is for: a selection, or the employee in the modal
+  const [workWeekFor, setWorkWeekFor] = useState<{ ids: string[]; title?: string } | null>(null);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
 
@@ -184,10 +210,18 @@ export default function EmployeeManagement() {
       emp.designation?.name?.toLowerCase().includes(q) ||
       emp.department?.name?.toLowerCase().includes(q);
     const matchesRole = filterRole === "ALL" || emp.role === filterRole;
+    const matchesWorkWeek = filterWorkWeek === "ALL" || emp.workWeek?._id === filterWorkWeek;
     const matchesStatus =
       filterStatus === "ACTIVE" ? emp.isActive : !emp.isActive;
-    return matchesSearch && matchesRole && matchesStatus;
+    return matchesSearch && matchesRole && matchesStatus && matchesWorkWeek;
   });
+
+  const selectable = filtered.filter((e) => e.role !== "ADMIN").map((e) => e.employeeId);
+  const allSelected = selectable.length > 0 && selectable.every((id) => selected.includes(id));
+  const toggleOne = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleAll = () =>
+    setSelected(allSelected ? selected.filter((id) => !selectable.includes(id)) : [...new Set([...selected, ...selectable])]);
 
 
   /* ── view details ── */
@@ -400,6 +434,19 @@ export default function EmployeeManagement() {
                     <option key={r} value={r}>{r === "ALL" ? "All roles" : r}</option>
                   ))}
                 </select>
+
+                {/* work week filter */}
+                <select
+                  value={filterWorkWeek}
+                  onChange={(e) => setFilterWorkWeek(e.target.value)}
+                  aria-label="Filter by work week"
+                  className="text-sm border border-gray-200 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="ALL">All work weeks</option>
+                  {workWeeks.map((w) => (
+                    <option key={w._id} value={w._id}>{w.name} ({w.label})</option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -413,17 +460,39 @@ export default function EmployeeManagement() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-gray-50 text-xs font-semibold text-gray-400 uppercase tracking-wide">
+                      <th className="w-10 py-3 pl-5">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={toggleAll}
+                          disabled={!selectable.length}
+                          aria-label="Select all shown employees"
+                          className="h-4 w-4 rounded border-gray-300 accent-blue-600"
+                        />
+                      </th>
                       <th className="px-5 py-3 text-left">Employee</th>
                       <th className="px-5 py-3 text-left">Role</th>
                       <th className="px-5 py-3 text-left">Department</th>
                       <th className="px-5 py-3 text-left">Designation</th>
+                      <th className="px-5 py-3 text-left">Work week</th>
                       <th className="px-5 py-3 text-left">Status</th>
                       <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {filtered.map((emp) => (
-                      <tr key={emp._id} className="hover:bg-gray-50/60 transition-colors">
+                      <tr key={emp._id} className={`transition-colors ${selected.includes(emp.employeeId) ? "bg-blue-50/40" : "hover:bg-gray-50/60"}`}>
+                        <td className="py-3.5 pl-5">
+                          {emp.role !== "ADMIN" && (
+                            <input
+                              type="checkbox"
+                              checked={selected.includes(emp.employeeId)}
+                              onChange={() => toggleOne(emp.employeeId)}
+                              aria-label={`Select ${emp.employeeDetails?.name || emp.employeeId}`}
+                              className="h-4 w-4 rounded border-gray-300 accent-blue-600"
+                            />
+                          )}
+                        </td>
                         <td className="px-5 py-3.5">
                           <p className="font-semibold text-gray-900">{emp.employeeDetails?.name || emp.email || "—"}</p>
                           <p className="text-xs text-gray-400">{emp.employeeId} · {emp.email}</p>
@@ -450,6 +519,17 @@ export default function EmployeeManagement() {
                               label={emp.designation.title ?? emp.designation.name ?? ""}
                               className="bg-blue-50 text-blue-700 ring-1 ring-blue-200"
                             />
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </td>
+
+                        <td className="px-5 py-3.5">
+                          {emp.workWeek ? (
+                            <div className="flex flex-col gap-1" title={emp.workWeek.name}>
+                              <WeekStrip days={emp.workWeek.days} size="sm" />
+                              <span className="text-xs text-gray-500 whitespace-nowrap">{emp.workWeek.label}</span>
+                            </div>
                           ) : (
                             <span className="text-gray-300">—</span>
                           )}
@@ -679,6 +759,57 @@ export default function EmployeeManagement() {
                   )}
                 </div>
 
+                {/* work week */}
+                {selectedEmployee.workWeek && (
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100">
+                          <CalendarDays className="h-4 w-4 text-blue-600" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">Work week</p>
+                          <p className="text-xs text-gray-500">
+                            {selectedEmployee.workWeek.name} · {selectedEmployee.workWeek.label}
+                            {selectedEmployee.workWeek.effectiveFrom && ` · since ${formatKey(selectedEmployee.workWeek.effectiveFrom)}`}
+                          </p>
+                          <div className="mt-2">
+                            <WeekStrip days={selectedEmployee.workWeek.days} />
+                          </div>
+                        </div>
+                      </div>
+                      {selectedEmployee.role !== "ADMIN" && (
+                        <button
+                          onClick={() =>
+                            setWorkWeekFor({
+                              ids: [selectedEmployee.employeeId],
+                              title: selectedEmployee.employeeDetails?.name || selectedEmployee.employeeId,
+                            })
+                          }
+                          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium transition hover:bg-gray-50"
+                        >
+                          Change
+                        </button>
+                      )}
+                    </div>
+                    {(selectedEmployee.workWeekHistory?.length ?? 0) > 1 && (
+                      <details className="mt-3 border-t border-gray-200 pt-3 text-xs">
+                        <summary className="cursor-pointer font-medium text-gray-600">History</summary>
+                        <ol className="mt-2 space-y-1.5">
+                          {selectedEmployee.workWeekHistory!.map((h) => (
+                            <li key={`${h.workWeek}-${h.effectiveFrom}`} className="flex flex-wrap gap-x-2 text-gray-600">
+                              <span className="w-24 shrink-0 tabular-nums text-gray-400">{formatKey(h.effectiveFrom)}</span>
+                              <span className="font-medium text-gray-800">{h.name}</span>
+                              <span>{h.label}</span>
+                              {h.by && <span className="text-gray-400">by {h.by}</span>}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                  </div>
+                )}
+
                 {/* documents */}
                 {selectedEmployee.employeeDetails && (
                   <div className="rounded-xl border border-gray-200 bg-gray-50 overflow-hidden">
@@ -779,7 +910,42 @@ export default function EmployeeManagement() {
             </div>
           </div>
         )}
+
+        {/* ── bulk action bar ── */}
+        {selected.length > 0 && (
+          <div
+            role="region"
+            aria-label="Bulk actions"
+            className="sticky bottom-4 z-30 mx-auto flex w-fit items-center gap-3 rounded-full bg-[#121415] py-2 pl-5 pr-2 text-sm text-white shadow-xl"
+          >
+            <span className="tabular-nums">{selected.length} selected</span>
+            <button
+              onClick={() => setWorkWeekFor({ ids: selected })}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 font-medium text-gray-900 transition hover:bg-gray-100"
+            >
+              <CalendarDays size={14} /> Assign work week
+            </button>
+            <button onClick={() => setSelected([])} aria-label="Clear selection" className="rounded-full p-1.5 text-gray-300 hover:bg-white/10 hover:text-white">
+              <X size={16} />
+            </button>
+          </div>
+        )}
       </div>
+
+      {workWeekFor && (
+        <AssignWorkWeekDialog
+          employeeIds={workWeekFor.ids}
+          title={workWeekFor.title}
+          onClose={() => setWorkWeekFor(null)}
+          onDone={() => {
+            setSelected([]);
+            // Show the new work week and history in the open details modal
+            if (modalOpen && selectedEmployee && workWeekFor.ids.includes(selectedEmployee.employeeId)) {
+              handleViewDetails(selectedEmployee.employeeId);
+            }
+          }}
+        />
+      )}
     </>
   );
 }

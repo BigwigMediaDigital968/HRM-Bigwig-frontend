@@ -41,14 +41,19 @@ export default function HolidaysPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchHolidays = () => invalidate("/api/holidays");
+  // Leave counts and attendance can change with a holiday
+  const fetchHolidays = () => {
+    invalidate("/api/holidays");
+    invalidate("/api/leave");
+    invalidate("/api/attendance");
+  };
 
   const addHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await api("/api/holidays", { method: "POST", body: JSON.stringify({ date, name }) });
-      toast.success("Holiday added");
+      const res = await api("/api/holidays", { method: "POST", body: JSON.stringify({ date, name }) });
+      toast.success(res.message || "Holiday added"); // says if leaves on that date were recounted
       setDate("");
       setName("");
       setYear(Number(date.slice(0, 4)));
@@ -64,8 +69,8 @@ export default function HolidaysPage() {
     if (!window.confirm(`Delete "${h.name}" on ${formatKey(h.date)}?`)) return;
     setDeletingId(h._id);
     try {
-      await api(`/api/holidays/${h._id}`, { method: "DELETE" });
-      toast.success("Holiday deleted");
+      const res = await api(`/api/holidays/${h._id}`, { method: "DELETE" });
+      toast.success(res.message || "Holiday deleted");
       fetchHolidays();
     } catch (err) {
       toast.error(errorMessage(err));

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 import { useApi } from "@/app/Hooks/useApi";
 import { EMPLOYMENT_TYPES, todayKey } from "@/app/utils/format";
+import { useWorkWeeks } from "@/app/Hooks/useWorkWeeks";
+import WeekStrip from "@/app/components/work-week/WeekStrip";
 
 type NewEmployeeRole = "EMPLOYEE" | "HR" | "MANAGER";
 
@@ -17,6 +19,10 @@ export default function AddEmployee({ onSuccess, employees, designations, depart
     const [newReportingManager, setNewReportingManager] = useState("");
     const [joiningDate, setJoiningDate] = useState(todayKey());
     const [employmentType, setEmploymentType] = useState("FULL_TIME");
+    // "" = the default work week (the server picks it)
+    const [workWeek, setWorkWeek] = useState("");
+    const { data: workWeeks = [] } = useWorkWeeks();
+    const chosenWeek = workWeeks.find((w) => (workWeek ? w._id === workWeek : w.isDefault));
 
     const [loading, setLoading] = useState(false);
     const [createdEmployee, setCreatedEmployee] = useState<any>(null);
@@ -38,6 +44,7 @@ export default function AddEmployee({ onSuccess, employees, designations, depart
                     reportingManager: newReportingManager || undefined,
                     joiningDate,
                     employmentType,
+                    workWeek: workWeek || undefined,
                 }),
             });
             setCreatedEmployee(data.data);
@@ -48,6 +55,7 @@ export default function AddEmployee({ onSuccess, employees, designations, depart
             setNewReportingManager("");
             setJoiningDate(todayKey());
             setEmploymentType("FULL_TIME");
+            setWorkWeek("");
             onSuccess?.();
         } catch (err: any) {
             toast.error(err.message);
@@ -145,6 +153,28 @@ export default function AddEmployee({ onSuccess, employees, designations, depart
                                         <option key={t.value} value={t.value}>{t.label}</option>
                                     ))}
                                 </select>
+                            </div>
+                        </div>
+
+                        {/* work week (from the joining date) */}
+                        <div>
+                            <label htmlFor="work-week" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                                Work Week
+                            </label>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                                <select
+                                    id="work-week"
+                                    value={workWeek}
+                                    onChange={(e) => setWorkWeek(e.target.value)}
+                                    className="min-w-0 flex-1 text-sm rounded-lg border border-gray-200 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                >
+                                    {workWeeks.map((w) => (
+                                        <option key={w._id} value={w.isDefault ? "" : w._id}>
+                                            {w.name} · {w.label}{w.isDefault ? " (default)" : ""}
+                                        </option>
+                                    ))}
+                                </select>
+                                {chosenWeek && <WeekStrip days={chosenWeek.days} size="sm" />}
                             </div>
                         </div>
 

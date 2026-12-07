@@ -20,12 +20,8 @@ export default function ApplyLeavePage() {
   const { data: balance, isPending: loading } = useApiQuery<LeaveBalance>("/api/leave/balance");
   const [submitting, setSubmitting] = useState(false);
 
-  const [formData, setFormData] = useState({
-    fromDate: "",
-    toDate: "",
-    reason: "",
-    isHalfDay: false,
-  });
+  const EMPTY = { fromDate: "", toDate: "", reason: "", isHalfDay: false, halfDaySession: "FIRST" as "FIRST" | "SECOND" };
+  const [formData, setFormData] = useState(EMPTY);
   const singleDay = !!formData.fromDate && formData.fromDate === formData.toDate;
 
   /* ================= HANDLE SUBMIT ================= */
@@ -38,7 +34,11 @@ export default function ApplyLeavePage() {
 
       const data = await api("/api/leave/request", {
         method: "POST",
-        body: JSON.stringify({ ...formData, isHalfDay: singleDay && formData.isHalfDay }),
+        body: JSON.stringify(
+          singleDay && formData.isHalfDay
+            ? formData
+            : { fromDate: formData.fromDate, toDate: formData.toDate, reason: formData.reason, isHalfDay: false },
+        ),
       });
 
       const days = data.data?.totalDays;
@@ -47,7 +47,7 @@ export default function ApplyLeavePage() {
           ? `Leave request for ${days} working day${days === 1 ? "" : "s"} submitted`
           : "Leave request submitted successfully",
       );
-      setFormData({ fromDate: "", toDate: "", reason: "", isHalfDay: false });
+      setFormData(EMPTY);
       invalidate("/api/leave"); // balance, my leaves and dashboard
     } catch (err: any) {
       toast.error(err.message);
@@ -74,6 +74,8 @@ export default function ApplyLeavePage() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="grid md:grid-cols-2 gap-6">
+            <label className="block text-sm font-medium text-gray-700">
+              From
             <input
               type="date"
               value={formData.fromDate}
@@ -81,9 +83,12 @@ export default function ApplyLeavePage() {
                 setFormData({ ...formData, fromDate: e.target.value })
               }
               required
-              className="input-field"
+              className="input-field mt-1.5"
             />
+            </label>
 
+            <label className="block text-sm font-medium text-gray-700">
+              To
             <input
               type="date"
               value={formData.toDate}
@@ -92,8 +97,9 @@ export default function ApplyLeavePage() {
               }
               required
               min={formData.fromDate || undefined}
-              className="input-field"
+              className="input-field mt-1.5"
             />
+            </label>
           </div>
 
           {singleDay && (
@@ -107,9 +113,44 @@ export default function ApplyLeavePage() {
             </label>
           )}
 
+          {singleDay && formData.isHalfDay && (
+            <fieldset className="flex flex-wrap items-center gap-2 text-sm">
+              <legend className="sr-only">Which half are you taking off?</legend>
+              <span className="text-gray-500 mr-1">Off for the</span>
+              {(
+                [
+                  ["FIRST", "First half"],
+                  ["SECOND", "Second half"],
+                ] as const
+              ).map(([value, label]) => (
+                <label
+                  key={value}
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 ${
+                    formData.halfDaySession === value
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-gray-200 text-gray-700 hover:border-gray-300"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="halfDaySession"
+                    value={value}
+                    checked={formData.halfDaySession === value}
+                    onChange={() => setFormData({ ...formData, halfDaySession: value })}
+                    className="sr-only"
+                  />
+                  {label}
+                </label>
+              ))}
+              <span className="text-xs text-gray-400">
+                {formData.halfDaySession === "FIRST" ? "Come in for the second half" : "Leave after the first half"}
+              </span>
+            </fieldset>
+          )}
+
           <p className="text-xs text-gray-500">
-            Only working days are counted. Sundays and company holidays are skipped. If your
-            balance runs out, the extra days are unpaid.
+            Only your working days are counted. Your week-offs and company holidays are skipped.
+            If your balance runs out, the extra days are unpaid.
           </p>
 
           <textarea

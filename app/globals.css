@@ -1,10 +1,11 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #0f172a; /* Slate 900 */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-primary: #121415;
   --color-secondary: #2563eb; /* Blue 600 */
   --color-accent: #f59e0b; /* Amber 500 */
-  --color-background: #f9fafb; /* Gray 50 */
+  --color-background: #f6f6f6;
   --color-surface: #ffffff; /* White */
 }
 
@@ -46,3 +47,144 @@ button{
   @apply w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all;
 }
 
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Admin design system — monochrome, soft depth, Geist.
+   Palette: #121415 ink · #676C74 slate · #DFDFDF line · #F6F6F6 mist · #FFF
+   Scoped to .app-shell so the employee portal is untouched. Every existing
+   blue / gray / slate utility inside the admin re-maps to this palette;
+   status hues (red, green, amber…) stay semantic.
+   ═══════════════════════════════════════════════════════════════════════ */
+.app-shell {
+  --ink: #121415;
+  --ink-soft: #676c74;
+  --line: #dfdfdf;
+  --mist: #f6f6f6;
+  /* One accent, used only for links and interactive text. Solid buttons stay ink. */
+  --accent: #0071e3;
+  --accent-hover: #0058b0;
+  --accent-tint: rgb(0 113 227 / 0.08);
+
+  --color-gray-50: #f6f6f6;  --color-slate-50: #f6f6f6;
+  --color-gray-100: #efefef; --color-slate-100: #efefef;
+  --color-gray-200: #e4e4e4; --color-slate-200: #e4e4e4;
+  --color-gray-300: #d2d3d5; --color-slate-300: #d2d3d5;
+  --color-gray-400: #9a9fa6; --color-slate-400: #9a9fa6;
+  --color-gray-500: #676c74; --color-slate-500: #676c74;
+  --color-gray-600: #52575e; --color-slate-600: #52575e;
+  --color-gray-700: #3a3e44; --color-slate-700: #3a3e44;
+  --color-gray-800: #25282b; --color-slate-800: #25282b;
+  --color-gray-900: #121415; --color-slate-900: #121415;
+
+  /* accent families collapse into ink */
+  --color-blue-50: #f6f6f6;   --color-indigo-50: #f6f6f6;   --color-violet-50: #f6f6f6;   --color-sky-50: #f6f6f6;   --color-purple-50: #f6f6f6;   --color-cyan-50: #f6f6f6;   --color-teal-50: #f6f6f6;
+  --color-blue-100: #efefef;  --color-indigo-100: #efefef;  --color-violet-100: #efefef;  --color-sky-100: #efefef;  --color-purple-100: #efefef;  --color-cyan-100: #efefef;  --color-teal-100: #efefef;
+  --color-blue-200: #dfdfdf;  --color-indigo-200: #dfdfdf;  --color-violet-200: #dfdfdf;  --color-sky-200: #dfdfdf;  --color-purple-200: #dfdfdf;  --color-cyan-200: #dfdfdf;  --color-teal-200: #dfdfdf;
+  --color-blue-300: #c4c6ca;  --color-blue-400: #9a9fa6;
+  --color-blue-500: #3a3e44;  --color-indigo-500: #3a3e44;  --color-purple-500: #3a3e44;
+  --color-blue-600: #121415;  --color-indigo-600: #121415;  --color-purple-600: #121415;  --color-cyan-600: #121415;
+  --color-blue-700: #25282b;  --color-indigo-700: #25282b;  --color-violet-700: #25282b;  --color-sky-700: #25282b;  --color-teal-700: #25282b;
+  --color-blue-800: #121415;  --color-blue-900: #121415;
+
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --shadow-sm: 0 1px 2px rgb(18 20 21 / 0.04), 0 1px 1px rgb(18 20 21 / 0.03);
+  --shadow-md: 0 4px 16px -4px rgb(18 20 21 / 0.08), 0 1px 3px rgb(18 20 21 / 0.04);
+  --shadow-lg: 0 12px 32px -8px rgb(18 20 21 / 0.12), 0 2px 6px rgb(18 20 21 / 0.04);
+
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.006em;
+  color: var(--ink);
+}
+
+/* Tailwind v4 makes a bare `border` / `divide-*` use currentColor, which renders
+   as hard black outlines on the ink text. In @layer base so any explicit
+   border-* colour utility still wins. */
+@layer base {
+  .app-shell *, .app-shell ::before, .app-shell ::after,
+  .app-shell ::backdrop, .app-shell ::file-selector-button {
+    border-color: rgb(18 20 21 / 0.08);
+  }
+}
+
+.app-shell h1, .app-shell h2 { letter-spacing: -0.02em; }
+
+/* Focus: one consistent, visible ring */
+.app-shell :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.app-shell input:focus, .app-shell select:focus, .app-shell textarea:focus {
+  --tw-ring-color: rgb(18 20 21 / 0.12);
+  border-color: var(--ink);
+}
+
+/* Declared with @utility so Tailwind sorts them before responsive variants:
+   `chip-btn lg:hidden` and `surface lg:p-8` behave as expected. */
+@utility surface {
+  background: #fff;
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 1px rgb(18 20 21 / 0.05), 0 1px 2px rgb(18 20 21 / 0.03);
+}
+@utility surface-glass {
+  background: linear-gradient(135deg, #dfdfdf 0%, #f6f6f6 60%, #fff 100%);
+  border-radius: 1.5rem;
+}
+@utility chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.875rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(18 20 21 / 0.08), 0 1px 2px rgb(18 20 21 / 0.04);
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), background-color .18s, box-shadow .18s;
+  &:hover { background: #f6f6f6; }
+  &:active { transform: scale(0.96); }
+  &[data-active="true"] { background: #121415; color: #fff; box-shadow: none; }
+}
+
+@utility link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border-radius: 9999px;
+  background: rgb(0 113 227 / 0.08);
+  color: #0071e3;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: background-color .18s, color .18s, transform .18s cubic-bezier(.2,.8,.2,1);
+  & svg { transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  &:hover { background: rgb(0 113 227 / 0.14); color: #0058b0; }
+  &:hover svg { transform: translateX(2px); }
+  &:active { transform: scale(0.97); }
+}
+
+/* Blue-family *text* stays a real accent (links, inline actions); the palette
+   remap above only turns blue backgrounds/borders into ink. Selector is
+   .app-shell-scoped so it out-ranks the plain utility. */
+@layer utilities {
+  .app-shell :is(.text-blue-400, .text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900,
+    .text-indigo-600, .text-indigo-700, .text-sky-700, .text-violet-500, .text-violet-600, .text-violet-700,
+    .text-purple-500, .text-purple-600, .text-teal-700) {
+    color: var(--accent);
+  }
+  .app-shell :is(.hover\:text-blue-700, .hover\:text-blue-800):hover { color: var(--accent-hover); }
+  .app-shell :is(.focus\:ring-blue-400, .focus\:ring-blue-500):focus { --tw-ring-color: rgb(0 113 227 / 0.25); }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes grow-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.rise { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+.bar-x { transform-origin: left; animation: grow-x .7s cubic-bezier(.2,.8,.2,1) both; }
+.bar-y { transform-origin: bottom; animation: grow-y .7s cubic-bezier(.2,.8,.2,1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .bar-x, .bar-y { animation: none; }
+  .chip-btn { transition: none; }
+}

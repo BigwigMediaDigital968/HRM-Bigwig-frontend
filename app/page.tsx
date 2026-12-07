@@ -1,59 +1,61 @@
-"use client";
-
 import Link from "next/link";
-import { ShieldCheck, UserCircle } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, UserRound, Sparkles } from "lucide-react";
+
+const PORTALS = [
+  {
+    href: "/admin/login",
+    title: "Admin Portal",
+    body: "Manage employees, attendance, leaves and organization settings.",
+    icon: ShieldCheck,
+  },
+  {
+    href: "/employee/login",
+    title: "Employee Portal",
+    body: "Mark attendance, apply for leave and keep your details up to date.",
+    icon: UserRound,
+  },
+];
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white p-4">
-      <div className="max-w-4xl w-full text-center space-y-8">
-        <div className="space-y-4">
-          <h1 className="text-5xl font-bold tracking-tight">
-            Bigwig Media <span className="text-blue-400">HRM</span>
-          </h1>
-          <p className="text-slate-400 text-lg max-w-2xl mx-auto">
-            Welcome to the internal Human Resource Management portal. Please select your portal to continue.
-          </p>
+    <div className="flex min-h-screen flex-col bg-gray-50 px-4 py-10 sm:px-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
+        <div className="rise grid h-11 w-11 place-items-center rounded-[0.875rem] bg-[#121415] text-white">
+          <Sparkles size={19} strokeWidth={1.8} />
         </div>
+        <h1 className="rise mt-6 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl" style={{ animationDelay: "60ms" }}>
+          Bigwig Media HRM
+          <span className="block text-gray-400">Choose your portal</span>
+        </h1>
 
-        <div className="grid md:grid-cols-2 gap-6 max-w-2xl mx-auto mt-12">
-          {/* Admin Portal Card */}
-          <Link
-            href="/admin/login"
-            className="group relative p-8 bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-2xl hover:border-blue-500/50 hover:bg-slate-800 transition-all duration-300 flex flex-col items-center text-center space-y-4"
-          >
-            <div className="p-4 bg-slate-700/50 rounded-full group-hover:bg-blue-500/20 group-hover:text-blue-400 transition-colors">
-              <ShieldCheck size={48} />
-            </div>
-            <div>
-              <h2 className="text-2xl font-semibold">Admin Portal</h2>
-              <p className="text-slate-400 mt-2">
-                Manage employees, roles, and system settings.
-              </p>
-            </div>
-          </Link>
-
-          {/* Employee Portal Card */}
-          <Link
-            href="/employee/login"
-            className="group relative p-8 bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-2xl hover:border-green-500/50 hover:bg-slate-800 transition-all duration-300 flex flex-col items-center text-center space-y-4"
-          >
-            <div className="p-4 bg-slate-700/50 rounded-full group-hover:bg-green-500/20 group-hover:text-green-400 transition-colors">
-              <UserCircle size={48} />
-            </div>
-            <div>
-              <h2 className="text-2xl font-semibold">Employee Portal</h2>
-              <p className="text-slate-400 mt-2">
-                View profile, upload documents, and manage details.
-              </p>
-            </div>
-          </Link>
+        <div className="mt-10 grid gap-3 sm:grid-cols-2">
+          {PORTALS.map((p, i) => (
+            <Link
+              key={p.href}
+              href={p.href}
+              className="surface-glass rise group block p-2 transition-transform duration-200 hover:-translate-y-0.5"
+              style={{ animationDelay: `${120 + i * 60}ms` }}
+            >
+              <div className="flex h-full flex-col rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgb(18_20_21/0.04)]">
+                <div className="flex items-start justify-between">
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-gray-50 text-gray-800 shadow-[0_0_0_1px_rgb(18_20_21/0.06)]">
+                    <p.icon size={19} strokeWidth={1.8} />
+                  </span>
+                  <span className="chip-btn h-9 w-9 text-gray-700 transition-transform duration-200 group-hover:rotate-12" aria-hidden>
+                    <ArrowUpRight size={15} />
+                  </span>
+                </div>
+                <h2 className="mt-8 text-lg font-semibold">{p.title}</h2>
+                <p className="mt-1 text-sm text-gray-500">{p.body}</p>
+              </div>
+            </Link>
+          ))}
         </div>
-
-        <footer className="pt-12 text-slate-500 text-sm">
-          &copy; {new Date().getFullYear()} Bigwig Media. All rights reserved.
-        </footer>
       </div>
+
+      <footer className="mx-auto mt-10 w-full max-w-3xl text-xs text-gray-400">
+        &copy; {new Date().getFullYear()} Bigwig Media. All rights reserved.
+      </footer>
     </div>
   );
 }

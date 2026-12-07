@@ -59,7 +59,7 @@ export default function AdminLeaveManagement() {
   const [tab, setTab] = useState<"requests" | "balances">("requests");
 
   return (
-    <div className="space-y-6 p-3 sm:p-4 md:p-6 mt-5 md:mt-8">
+    <div className="space-y-4 px-4 pb-8 pt-2 sm:px-6 lg:px-8">
       <div className="inline-flex rounded-lg bg-slate-100 p-1" role="tablist">
         {(["requests", "balances"] as const).map((t) => (
           <button

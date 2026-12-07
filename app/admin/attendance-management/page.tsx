@@ -428,7 +428,7 @@ export default function AdminAttendancePage() {
         />
       )}
 
-      <div className="space-y-6 p-4 sm:p-8">
+      <div className="space-y-4 px-4 pb-8 pt-2 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="fixed bottom-6 right-6">
           <button

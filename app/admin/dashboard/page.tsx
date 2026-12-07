@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useAuth } from "@/app/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -9,19 +9,15 @@ import {
   Calendar,
   Clock,
   TrendingUp,
-  TrendingDown,
-  ArrowRight,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
+  ArrowUpRight,
+  CheckCircle2,
   UserPlus,
   Building2,
   Briefcase,
   FileText,
   Activity,
   RefreshCw,
-  Check,
-  X,
+  ArrowRight,
 } from "lucide-react";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
@@ -75,116 +71,175 @@ interface DashboardStats {
   designations: number;
 }
 
-/* ─── Helper Components ─────────────────────────────────────────────── */
+/* ─── Helpers ─────────────────────────────────────────────────────────── */
 
-function StatCard({
+const fmtDay = (d: string) =>
+  new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+
+function buildMonths(leaves: LeaveRequest[]) {
+  const now = new Date();
+  const out = Array.from({ length: 6 }, (_, idx) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (5 - idx), 1);
+    return {
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      label: d.toLocaleDateString("en-US", { month: "short" }),
+      total: 0,
+      approved: 0,
+    };
+  });
+  for (const l of leaves) {
+    const d = new Date(l.fromDate);
+    const m = out.find((x) => x.key === `${d.getFullYear()}-${d.getMonth()}`);
+    if (!m) continue;
+    m.total++;
+    if (l.status === "APPROVED") m.approved++;
+  }
+  return out;
+}
+
+function buildStatusMix(leaves: LeaveRequest[]) {
+  const defs = [
+    { label: "Approved", key: "APPROVED", shade: "#121415" },
+    { label: "Pending", key: "PENDING", shade: "#676c74" },
+    { label: "Rejected", key: "REJECTED", shade: "#aeb1b6" },
+    { label: "Cancelled", key: "CANCELLED", shade: "#dfdfdf" },
+  ];
+  const total = leaves.length || 1;
+  return defs
+    .map((d) => {
+      const count = leaves.filter((l) => l.status === d.key).length;
+      return { ...d, count, pct: Math.round((count / total) * 100) };
+    })
+    .sort((a, b) => b.count - a.count);
+}
+
+/** Round up to a multiple of 4 so the four gridlines land on whole numbers. */
+function niceMax(n: number) {
+  return Math.max(4, Math.ceil(n / 4) * 4);
+}
+
+function IconTile({ children }: { children: React.ReactNode }) {
+  return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gray-50 text-gray-700 shadow-[0_0_0_1px_rgb(18_20_21/0.06)]">{children}</span>;
+}
+
+function Kpi({
+  i,
   title,
   value,
-  icon: Icon,
-  trend,
-  trendValue,
-  color,
   href,
+  icon: Icon,
+  chip,
+  chipLabel,
 }: {
+  i: number;
   title: string;
   value: number | string;
+  href: string;
   icon: React.ElementType;
-  trend?: "up" | "down";
-  trendValue?: string;
-  color: string;
-  href?: string;
+  chip?: string;
+  chipLabel?: string;
 }) {
-  const cardContent = (
-    <div className="bg-white rounded-2xl border shadow-sm p-5 hover:shadow-md transition-shadow">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-sm text-gray-500 font-medium">{title}</p>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
-          {trend && trendValue && (
-            <div className={`flex items-center gap-1 mt-2 text-xs font-medium ${trend === "up" ? "text-green-600" : "text-red-600"}`}>
-              {trend === "up" ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-              <span>{trendValue}</span>
-            </div>
+  return (
+    <Link
+      href={href}
+      className="surface-glass rise group block p-2 transition-transform duration-200 hover:-translate-y-0.5"
+      style={{ animationDelay: `${i * 50}ms` }}
+    >
+      <div className="rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgb(18_20_21/0.04)]">
+        <div className="flex items-start justify-between">
+          <p className="flex items-center gap-2 text-sm text-gray-500">
+            <Icon size={15} strokeWidth={1.8} />
+            {title}
+          </p>
+          <span className="chip-btn h-9 w-9 text-gray-700 transition-transform duration-200 group-hover:rotate-12" aria-hidden>
+            <ArrowUpRight size={15} />
+          </span>
+        </div>
+        <p className="mt-3 text-[34px] font-semibold leading-none tracking-tight tabular-nums">{value}</p>
+        <div className="mt-3 flex h-6 items-center gap-2 text-sm text-gray-500">
+          {chip ? (
+            <>
+              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">{chip}</span>
+              {chipLabel}
+            </>
+          ) : (
+            <span className="text-xs">View details</span>
           )}
         </div>
-        <div className={`p-3 rounded-xl ${color}`}>
-          <Icon size={22} />
+      </div>
+    </Link>
+  );
+}
+
+function AttentionRow({
+  show, icon: Icon, title, detail, href, cta,
+}: { show: boolean; icon: React.ElementType; title: string; detail: string; href: string; cta: string }) {
+  if (!show) return null;
+  return (
+    <li>
+      <Link href={href} className="group -mx-2 flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-gray-50">
+        <IconTile><Icon size={17} strokeWidth={1.8} /></IconTile>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">{title}</p>
+          <p className="text-xs text-gray-500">{detail}</p>
         </div>
+        <span className="link-btn h-7 px-2.5 text-xs">
+          {cta}
+          <ArrowRight size={13} />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function PendingList({
+  title, href, rows, total, empty, delay,
+}: {
+  title: string; href: string; total: number; empty: string; delay: number;
+  rows: { id: string; name?: string; meta: string }[];
+}) {
+  return (
+    <section className="surface rise p-5" style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          {title}
+          {total > 0 && <span className="rounded-md bg-[#121415] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-white">{total}</span>}
+        </h2>
+        <Link href={href} className="text-xs font-medium text-blue-600 hover:text-blue-700">View all</Link>
+      </div>
+      {rows.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-500">{empty}</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-gray-100">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 py-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gray-100 text-xs font-semibold text-gray-700">
+                {r.name?.[0]?.toUpperCase() ?? "?"}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{r.name}</p>
+                <p className="truncate text-xs text-gray-500">{r.meta}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {total > rows.length && <p className="mt-2 text-xs text-gray-500">+ {total - rows.length} more</p>}
+    </section>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-4 px-4 sm:px-6 lg:px-8" aria-busy="true" aria-label="Loading dashboard">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-[132px] animate-pulse rounded-3xl bg-gray-100" />)}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="h-96 animate-pulse rounded-[1.25rem] bg-gray-100 xl:col-span-2" />
+        <div className="h-96 animate-pulse rounded-[1.25rem] bg-gray-100" />
       </div>
     </div>
-  );
-
-  if (href) {
-    return <Link href={href}>{cardContent}</Link>;
-  }
-  return cardContent;
-}
-
-function PendingApprovalCard({
-  title,
-  count,
-  icon: Icon,
-  color,
-  href,
-  description,
-}: {
-  title: string;
-  count: number;
-  icon: React.ElementType;
-  color: string;
-  href: string;
-  description: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="bg-white rounded-2xl border shadow-sm p-5 hover:shadow-md transition-all hover:border-blue-200 group"
-    >
-      <div className="flex items-start justify-between">
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-gray-900">{title}</p>
-            {count > 0 && (
-              <span className="bg-red-100 text-red-600 text-xs font-bold px-2 py-0.5 rounded-full">
-                {count}
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-gray-500 mt-1">{description}</p>
-        </div>
-        <div className={`p-2 rounded-lg ${color}`}>
-          <Icon size={18} />
-        </div>
-      </div>
-      <div className="mt-3 flex items-center text-sm text-blue-600 font-medium group-hover:text-blue-700">
-        <span>View All</span>
-        <ArrowRight size={16} className="ml-1 group-hover:translate-x-1 transition-transform" />
-      </div>
-    </Link>
-  );
-}
-
-function QuickActionButton({
-  title,
-  icon: Icon,
-  href,
-  color,
-}: {
-  title: string;
-  icon: React.ElementType;
-  href: string;
-  color: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center gap-3 p-3 rounded-xl border bg-white hover:shadow-md transition-all hover:border-blue-200 group"
-    >
-      <div className={`p-2 rounded-lg ${color}`}>
-        <Icon size={18} />
-      </div>
-      <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900">{title}</span>
-    </Link>
   );
 }
 
@@ -201,6 +256,7 @@ export default function AdminDashboard() {
     designations: 0,
   });
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [allLeaves, setAllLeaves] = useState<LeaveRequest[]>([]);
   const [lateApprovals, setLateApprovals] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -264,6 +320,7 @@ export default function AdminDashboard() {
       });
 
       setLeaves(pendingLeaves);
+      setAllLeaves(allLeaves);
       setLateApprovals(pendingLateApprovals);
     } catch (err) {
       console.error("Failed to fetch dashboard data:", err);
@@ -291,349 +348,229 @@ export default function AdminDashboard() {
   const pendingLateCount = lateApprovals.length;
   const totalPendingApprovals = pendingLeaveCount + pendingLateCount;
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-500 text-sm">Loading dashboard...</p>
-        </div>
-      </div>
-    );
-  }
+  const months = useMemo(() => buildMonths(allLeaves), [allLeaves]);
+  const statusMix = useMemo(() => buildStatusMix(allLeaves), [allLeaves]);
+  const activeRate = stats.totalEmployees
+    ? Math.round((stats.activeEmployees / stats.totalEmployees) * 100)
+    : 0;
+
+  if (loading) return <DashboardSkeleton />;
+
+  const chartMax = niceMax(Math.max(1, ...months.map((m) => m.total)));
+  const ticks = [chartMax, (chartMax * 3) / 4, chartMax / 2, chartMax / 4, 0];
+  const lastTwo = months.slice(-2);
+  const trend =
+    lastTwo.length === 2 && lastTwo[0].total > 0
+      ? Math.round(((lastTwo[1].total - lastTwo[0].total) / lastTwo[0].total) * 100)
+      : null;
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Welcome back! Here's what's happening with your organization.
-          </p>
-        </div>
+    <div className="space-y-4 px-4 pb-8 sm:px-6 lg:px-8">
+      {/* Toolbar */}
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-gray-500">
+          {totalPendingApprovals > 0
+            ? `${totalPendingApprovals} item${totalPendingApprovals > 1 ? "s" : ""} waiting on you`
+            : "Nothing is waiting on you"}
+        </p>
         <button
           onClick={handleRefresh}
           disabled={refreshing}
-          className="flex items-center gap-2 px-4 py-2 bg-white border rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition disabled:opacity-50"
+          className="chip-btn h-10 gap-2 px-3.5 text-sm font-medium disabled:opacity-60"
         >
-          <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
-          {refreshing ? "Refreshing..." : "Refresh"}
+          <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+          {refreshing ? "Refreshing" : "Refresh"}
         </button>
       </div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Employees"
-          value={stats.totalEmployees}
-          icon={Users}
-          color="bg-blue-100 text-blue-600"
-          href="/admin/employee-management/employees"
-        />
-        <StatCard
-          title="Active Employees"
+      {/* KPIs */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi i={0} title="Total employees" value={stats.totalEmployees} href="/admin/employee-management/employees" icon={Users} />
+        <Kpi
+          i={1}
+          title="Active employees"
           value={stats.activeEmployees}
-          icon={Activity}
-          color="bg-green-100 text-green-600"
           href="/admin/employee-management/employees"
+          icon={Activity}
+          chip={`${activeRate}%`}
+          chipLabel="of workforce"
         />
-        <StatCard
-          title="Departments"
-          value={stats.departments}
-          icon={Building2}
-          color="bg-purple-100 text-purple-600"
-          href="/admin/organization"
-        />
-        <StatCard
-          title="Designations"
-          value={stats.designations}
-          icon={Briefcase}
-          color="bg-orange-100 text-orange-600"
-          href="/admin/organization"
-        />
+        <Kpi i={2} title="Departments" value={stats.departments} href="/admin/organization" icon={Building2} />
+        <Kpi i={3} title="Designations" value={stats.designations} href="/admin/organization" icon={Briefcase} />
       </div>
 
-      {/* Pending Approvals Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Pending Leave Requests */}
-        <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Calendar size={18} className="text-yellow-600" />
-              <h2 className="font-semibold text-gray-900">Pending Leave Requests</h2>
-              {pendingLeaveCount > 0 && (
-                <span className="bg-yellow-100 text-yellow-700 text-xs font-bold px-2 py-0.5 rounded-full">
-                  {pendingLeaveCount}
-                </span>
-              )}
-            </div>
-            <Link
-              href="/admin/employee-management/leave-management"
-              className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
-            >
-              View All <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="divide-y max-h-80 overflow-y-auto">
-            {pendingLeaveCount === 0 ? (
-              <div className="px-5 py-8 text-center">
-                <CheckCircle size={40} className="mx-auto text-green-400 mb-2" />
-                <p className="text-gray-500 text-sm">No pending leave requests</p>
-              </div>
-            ) : (
-              leaves.slice(0, 5).map((leave) => (
-                <div key={leave._id} className="px-5 py-3 hover:bg-gray-50 transition">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900 text-sm">
-                        {leave.employee?.name || leave.employee?.employeeId}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {leave.employee?.email}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-medium text-yellow-700 bg-yellow-100 px-2 py-0.5 rounded-full">
-                        Pending
-                      </span>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {leave.totalDays} day{leave.totalDays > 1 ? "s" : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-2 text-xs text-gray-500">
-                    <span className="font-medium">Dates:</span>{" "}
-                    {new Date(leave.fromDate).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                    })}{" "}
-                    -{" "}
-                    {new Date(leave.toDate).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </div>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-2">
+          {/* Leave activity chart */}
+          <section className="surface rise p-5 sm:p-6" style={{ animationDelay: "120ms" }}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[15px] font-semibold">Leave activity</h2>
+                <div className="mt-2 flex items-center gap-4 text-xs text-gray-500">
+                  <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] bg-[#121415]" />Requested</span>
+                  <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] bg-[#dfdfdf]" />Approved</span>
                 </div>
-              ))
-            )}
-          </div>
-          {pendingLeaveCount > 5 && (
-            <div className="px-5 py-3 border-t bg-gray-50">
-              <Link
-                href="/admin/employee-management/leave-management"
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-              >
-                + {pendingLeaveCount - 5} more pending requests
-              </Link>
-            </div>
-          )}
-        </div>
-
-        {/* Pending Late Approvals */}
-        <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock size={18} className="text-orange-600" />
-              <h2 className="font-semibold text-gray-900">Pending Late Approvals</h2>
-              {pendingLateCount > 0 && (
-                <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-0.5 rounded-full">
-                  {pendingLateCount}
-                </span>
-              )}
-            </div>
-            <Link
-              href="/admin/attendance-management?tab=pending"
-              className="text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
-            >
-              View All <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="divide-y max-h-80 overflow-y-auto">
-            {pendingLateCount === 0 ? (
-              <div className="px-5 py-8 text-center">
-                <CheckCircle size={40} className="mx-auto text-green-400 mb-2" />
-                <p className="text-gray-500 text-sm">No pending late approvals</p>
               </div>
-            ) : (
-              lateApprovals.slice(0, 5).map((record) => (
-                <div key={record._id} className="px-5 py-3 hover:bg-gray-50 transition">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="font-medium text-gray-900 text-sm">
-                        {record.employee?.name || record.employee?.employeeId}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {record.employee?.email}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full">
-                        Pending
-                      </span>
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center gap-3 text-xs text-gray-500">
-                    <span className="flex items-center gap-1">
-                      <Calendar size={12} />
-                      {new Date(record.date).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                    {record.checkInTime && (
-                      <span className="flex items-center gap-1">
-                        <Clock size={12} />
-                        {new Date(record.checkInTime).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    )}
-                  </div>
+              <span className="rounded-lg bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-600 shadow-[0_0_0_1px_rgb(18_20_21/0.06)]">
+                Last 6 months
+              </span>
+            </div>
+
+            <div
+              role="img"
+              aria-label={`Leave requests per month: ${months.map((m) => `${m.label} ${m.total} requested, ${m.approved} approved`).join("; ")}`}
+              className="mt-5 flex h-56 gap-3"
+            >
+              <div className="flex flex-col justify-between pb-6 text-[11px] tabular-nums text-gray-400">
+                {ticks.map((t, idx) => <span key={idx}>{t}</span>)}
+              </div>
+              <div className="relative flex-1">
+                <div className="absolute inset-x-0 top-1.5 bottom-6 flex flex-col justify-between" aria-hidden>
+                  {ticks.map((_, idx) => <div key={idx} className="h-px bg-gray-100" />)}
                 </div>
-              ))
+                <div className="relative flex h-full items-end justify-between gap-2 pb-6 pt-1.5">
+                  {months.map((m, idx) => (
+                    <div key={m.key} className="group relative flex h-full flex-1 flex-col justify-end">
+                      <div className="flex h-full items-end justify-center gap-1">
+                        <div
+                          className="bar-y w-full max-w-[22px] rounded-md bg-[#121415]"
+                          style={{ height: `${(m.total / chartMax) * 100}%`, minHeight: m.total ? 4 : 0, animationDelay: `${idx * 60}ms` }}
+                        />
+                        <div
+                          className="bar-y w-full max-w-[22px] rounded-md bg-[#dfdfdf]"
+                          style={{ height: `${(m.approved / chartMax) * 100}%`, minHeight: m.approved ? 4 : 0, animationDelay: `${idx * 60 + 40}ms` }}
+                        />
+                      </div>
+                      <span className="absolute -bottom-6 left-0 right-0 text-center text-[11px] text-gray-400">{m.label}</span>
+                      <div className="pointer-events-none absolute -top-1 left-1/2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg bg-[#121415] px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+                        {m.total} requested · {m.approved} approved
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 border-t border-gray-100 pt-4">
+              <p className="flex items-center gap-1.5 text-sm font-medium">
+                {trend === null
+                  ? "Not enough history to show a trend yet"
+                  : trend === 0
+                  ? "Leave volume is flat this month"
+                  : `Leave volume ${trend > 0 ? "up" : "down"} ${Math.abs(trend)}% this month`}
+                {trend !== null && trend !== 0 && <TrendingUp size={14} className={trend < 0 ? "-scale-y-100" : ""} />}
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">Requests by start date, with how many were approved.</p>
+            </div>
+          </section>
+
+          {/* Status mix */}
+          <section className="surface rise p-5 sm:p-6" style={{ animationDelay: "180ms" }}>
+            <h2 className="text-[15px] font-semibold">Leave outcomes</h2>
+            {allLeaves.length === 0 ? (
+              <p className="mt-4 text-sm text-gray-500">No leave requests have been filed yet.</p>
+            ) : (
+              <>
+                <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+                  {statusMix.map((s, idx) => (
+                    <div key={s.label}>
+                      <p className="text-xs text-gray-500">{s.label}</p>
+                      <p className="mt-1 text-[15px] font-medium tabular-nums">{s.pct}%</p>
+                      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-gray-100">
+                        <div
+                          className="bar-x h-full rounded-full"
+                          style={{ width: `${s.pct}%`, background: s.shade, animationDelay: `${idx * 80}ms` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-5 border-t border-gray-100 pt-4">
+                  <p className="text-sm font-medium">
+                    {statusMix[0].count > 0 ? `${statusMix[0].label} leads at ${statusMix[0].pct}% of ${allLeaves.length} requests` : `${allLeaves.length} requests on record`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-gray-500">Share of all leave requests by current status.</p>
+                </div>
+              </>
             )}
-          </div>
-          {pendingLateCount > 5 && (
-            <div className="px-5 py-3 border-t bg-gray-50">
-              <Link
-                href="/admin/attendance-management?tab=pending"
-                className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-              >
-                + {pendingLateCount - 5} more pending approvals
-              </Link>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Actions & Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Actions */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-2xl border shadow-sm p-5">
-            <h2 className="font-semibold text-gray-900 mb-4">Quick Actions</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <QuickActionButton
-                title="Add Employee"
-                icon={UserPlus}
-                href="/admin/employee-management/employees"
-                color="bg-blue-100 text-blue-600"
-              />
-              <QuickActionButton
-                title="Leave Requests"
-                icon={Calendar}
-                href="/admin/employee-management/leave-management"
-                color="bg-yellow-100 text-yellow-600"
-              />
-              <QuickActionButton
-                title="Attendance"
-                icon={Clock}
-                href="/admin/attendance-management"
-                color="bg-green-100 text-green-600"
-              />
-              <QuickActionButton
-                title="Organization"
-                icon={Building2}
-                href="/admin/organization"
-                color="bg-purple-100 text-purple-600"
-              />
-              <QuickActionButton
-                title="Reports"
-                icon={FileText}
-                href="/admin/attendance-management?tab=summary"
-                color="bg-orange-100 text-orange-600"
-              />
-              <QuickActionButton
-                title="Directory"
-                icon={Users}
-                href="/admin/employee-management/employees"
-                color="bg-cyan-100 text-cyan-600"
-              />
-            </div>
-          </div>
+          </section>
         </div>
 
-        {/* Alerts / Summary */}
+        {/* Right rail */}
         <div className="space-y-4">
-          {/* Pending Approvals Alert */}
-          {totalPendingApprovals > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
-              <div className="flex items-start gap-3">
-                <div className="p-2 bg-amber-100 rounded-lg">
-                  <AlertCircle size={20} className="text-amber-600" />
-                </div>
+          <section className="surface rise p-5 sm:p-6" style={{ animationDelay: "150ms" }}>
+            <h2 className="text-[15px] font-semibold">Needs attention</h2>
+            {totalPendingApprovals === 0 ? (
+              <div className="mt-5 flex items-start gap-3">
+                <IconTile><CheckCircle2 size={17} /></IconTile>
                 <div>
-                  <h3 className="font-semibold text-amber-900">Action Required</h3>
-                  <p className="text-sm text-amber-700 mt-1">
-                    You have <strong>{totalPendingApprovals}</strong> pending approval
-                    {totalPendingApprovals > 1 ? "s" : ""} that need your attention.
-                  </p>
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {pendingLeaveCount > 0 && (
-                      <Link
-                        href="/admin/employee-management/leave-management"
-                        className="text-xs bg-amber-100 text-amber-800 px-3 py-1.5 rounded-full font-medium hover:bg-amber-200 transition"
-                      >
-                        {pendingLeaveCount} Leave{pendingLeaveCount > 1 ? "s" : ""}
-                      </Link>
-                    )}
-                    {pendingLateCount > 0 && (
-                      <Link
-                        href="/admin/attendance-management?tab=pending"
-                        className="text-xs bg-amber-100 text-amber-800 px-3 py-1.5 rounded-full font-medium hover:bg-amber-200 transition"
-                      >
-                        {pendingLateCount} Late{pendingLateCount > 1 ? "s" : ""}
-                      </Link>
-                    )}
-                  </div>
+                  <p className="text-sm font-medium">All caught up</p>
+                  <p className="mt-0.5 text-xs text-gray-500">No pending leave or late-arrival approvals.</p>
                 </div>
               </div>
-            </div>
-          )}
+            ) : (
+              <ul className="mt-4 space-y-1">
+                <AttentionRow
+                  show={pendingLeaveCount > 0}
+                  icon={Calendar}
+                  title="Leave requests"
+                  detail={`${pendingLeaveCount} awaiting approval`}
+                  href="/admin/employee-management/leave-management"
+                  cta="Review"
+                />
+                <AttentionRow
+                  show={pendingLateCount > 0}
+                  icon={Clock}
+                  title="Late arrivals"
+                  detail={`${pendingLateCount} awaiting approval`}
+                  href="/admin/attendance-management?tab=pending"
+                  cta="Review"
+                />
+              </ul>
+            )}
+          </section>
 
-          {/* All Clear Message */}
-          {totalPendingApprovals === 0 && (
-            <div className="bg-green-50 border border-green-200 rounded-2xl p-5">
-              <div className="flex items-start gap-3">
-                <div className="p-2 bg-green-100 rounded-lg">
-                  <CheckCircle size={20} className="text-green-600" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-green-900">All Caught Up!</h3>
-                  <p className="text-sm text-green-700 mt-1">
-                    There are no pending approvals at the moment. Great job staying on top of things!
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          <PendingList
+            delay={210}
+            title="Pending leaves"
+            href="/admin/employee-management/leave-management"
+            empty="No pending leave requests"
+            total={pendingLeaveCount}
+            rows={leaves.slice(0, 4).map((l) => ({
+              id: l._id,
+              name: l.employee?.name || l.employee?.employeeId,
+              meta: `${fmtDay(l.fromDate)} – ${fmtDay(l.toDate)} · ${l.totalDays}d`,
+            }))}
+          />
+          <PendingList
+            delay={260}
+            title="Pending late approvals"
+            href="/admin/attendance-management?tab=pending"
+            empty="No pending late approvals"
+            total={pendingLateCount}
+            rows={lateApprovals.slice(0, 4).map((r) => ({
+              id: r._id,
+              name: r.employee?.name || r.employee?.employeeId,
+              meta: `${fmtDay(r.date)}${r.checkInTime ? ` · ${new Date(r.checkInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`,
+            }))}
+          />
 
-          {/* Summary Stats */}
-          <div className="bg-white rounded-2xl border shadow-sm p-5">
-            <h3 className="font-semibold text-gray-900 mb-4">Overview</h3>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-500">Total Employees</span>
-                <span className="font-semibold text-gray-900">{stats.totalEmployees}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-500">Active Employees</span>
-                <span className="font-semibold text-green-600">{stats.activeEmployees}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-500">Departments</span>
-                <span className="font-semibold text-gray-900">{stats.departments}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-500">Designations</span>
-                <span className="font-semibold text-gray-900">{stats.designations}</span>
-              </div>
+          <section className="surface rise p-5" style={{ animationDelay: "300ms" }}>
+            <h2 className="text-[15px] font-semibold">Shortcuts</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {[
+                { t: "Add employee", i: UserPlus, h: "/admin/employee-management/employees" },
+                { t: "Attendance", i: Clock, h: "/admin/attendance-management" },
+                { t: "Organization", i: Building2, h: "/admin/organization" },
+                { t: "Reports", i: FileText, h: "/admin/attendance-management?tab=summary" },
+              ].map((a) => (
+                <Link key={a.t} href={a.h} className="chip-btn !justify-start h-11 gap-2.5 px-3 text-[13px] font-medium">
+                  <a.i size={16} strokeWidth={1.8} className="shrink-0 text-gray-500" />
+                  <span className="truncate">{a.t}</span>
+                </Link>
+              ))}
             </div>
-          </div>
+          </section>
         </div>
       </div>
     </div>

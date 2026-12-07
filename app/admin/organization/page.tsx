@@ -303,7 +303,7 @@ export default function OrganizationManagement() {
 
     /* ═══════════════════════════ render ═══════════════════════════ */
     return (
-        <div className="max-w-screen-xl mx-auto px-3 sm:px-5 py-6 space-y-6">
+        <div className="space-y-4 px-4 pb-8 pt-2 sm:px-6 lg:px-8">
 
             {/* ── summary strip ── */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -91,7 +91,7 @@ export default function HolidaysPage() {
   const today = todayKey();
 
   return (
-    <div className="p-3 sm:p-4 md:p-6 mt-5 md:mt-8 space-y-6 max-w-4xl">
+    <div className="space-y-4 px-4 pb-8 pt-2 sm:px-6 lg:px-8 max-w-4xl">
       <form onSubmit={addHoliday} className="bg-white rounded-2xl border shadow-sm p-5 sm:p-6">
         <h3 className="font-semibold text-gray-900 mb-1">Add Holiday</h3>
         <p className="text-sm text-gray-500 mb-4">

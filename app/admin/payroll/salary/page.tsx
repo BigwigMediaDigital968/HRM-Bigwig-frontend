@@ -109,7 +109,7 @@ export default function SalaryPage() {
     .reduce((sum, r) => sum + (r.current?.monthlyGross ?? 0), 0);
 
   return (
-    <div className="p-3 sm:p-4 md:p-6 mt-5 md:mt-8 space-y-6">
+    <div className="space-y-4 px-4 pb-8 pt-2 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Stat label="Active employees" value={String(rows.filter((r) => r.employee.isActive).length)} />
         <Stat label="Monthly gross (current)" value={formatINR(monthlyTotal)} />
@@ -526,9 +526,11 @@ function SalaryPanel({ employeeId, onClose, onChanged }: { employeeId: string; o
 
 function Stat({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
   return (
-    <div className="bg-white rounded-2xl border shadow-sm px-5 py-4">
-      <p className="text-sm text-gray-500">{label}</p>
-      <p className={`text-2xl font-semibold mt-1 tabular-nums ${warn ? "text-amber-600" : "text-slate-900"}`}>{value}</p>
+    <div className="surface-glass rise p-2">
+      <div className="rounded-2xl bg-white px-4 py-4 shadow-[0_1px_2px_rgb(18_20_21/0.04)]">
+        <p className="text-sm text-gray-500">{label}</p>
+        <p className={`mt-2 text-[28px] font-semibold leading-none tracking-tight tabular-nums ${warn ? "text-amber-600" : "text-gray-900"}`}>{value}</p>
+      </div>
     </div>
   );
 }

@@ -131,21 +131,21 @@ export function StatsCard({
       </div>
 
       {linkText && (
-        <div className="pt-2 border-t border-gray-50 flex items-center">
+        <div className="pt-3 flex items-center">
           {linkHref ? (
             <Link
               href={linkHref}
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+              className="link-btn"
             >
-              {linkText} →
+              {linkText} <ArrowRight size={14} />
             </Link>
           ) : (
             <button
               onClick={onLinkClick}
               type="button"
-              className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline transition-colors cursor-pointer"
+              className="link-btn"
             >
-              {linkText} →
+              {linkText} <ArrowRight size={14} />
             </button>
           )}
         </div>
@@ -481,9 +481,9 @@ export default function EmployeeDashboard() {
 
               <Link
                 href="/employee/attendance"
-                className="mt-4 flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"
+                className="link-btn mt-4 self-start"
               >
-                View Details <ArrowRight size={16} />
+                View Details <ArrowRight size={14} />
               </Link>
             </div>
 
@@ -543,9 +543,9 @@ export default function EmployeeDashboard() {
 
               <Link
                 href="/employee/leaves/apply"
-                className="mt-4 flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"
+                className="link-btn mt-4 self-start"
               >
-                Apply for Leave <ArrowRight size={16} />
+                Apply for Leave <ArrowRight size={14} />
               </Link>
             </div>
           </div>
@@ -598,9 +598,9 @@ export default function EmployeeDashboard() {
 
               <Link
                 href="/employee/leaves/apply"
-                className="mt-4 flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"
+                className="link-btn mt-4 self-start"
               >
-                Apply Leave <ArrowRight size={16} />
+                Apply Leave <ArrowRight size={14} />
               </Link>
             </div>
 

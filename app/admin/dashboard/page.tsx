@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
-import { useAuth } from "@/app/context/AuthContext";
-import { useRouter } from "next/navigation";
+import { useMemo } from "react";
+import { useApiQuery } from "@/app/Hooks/useApiQuery";
 import Link from "next/link";
 import {
   Users,
@@ -19,8 +18,6 @@ import {
   RefreshCw,
   ArrowRight,
 } from "lucide-react";
-
-const API = process.env.NEXT_PUBLIC_API_URL;
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -246,102 +243,28 @@ function DashboardSkeleton() {
 /* ─── Main Dashboard Component ────────────────────────────────────────── */
 
 export default function AdminDashboard() {
-  const { token, loading: authLoading } = useAuth();
-  const router = useRouter();
+  // Five independent requests, fetched in parallel and shared with other pages' cache
+  const employeesQ = useApiQuery<Employee[]>("/api/admin/employees");
+  const leavesQ = useApiQuery<LeaveRequest[]>("/api/leave/admin/all");
+  const lateQ = useApiQuery<AttendanceRecord[]>("/api/attendance/admin/all?lateOnly=true");
+  const deptQ = useApiQuery<unknown[]>("/api/admin/departments");
+  const desigQ = useApiQuery<unknown[]>("/api/admin/designations");
+  const queries = [employeesQ, leavesQ, lateQ, deptQ, desigQ];
 
-  const [stats, setStats] = useState<DashboardStats>({
-    totalEmployees: 0,
-    activeEmployees: 0,
-    departments: 0,
-    designations: 0,
-  });
-  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
-  const [allLeaves, setAllLeaves] = useState<LeaveRequest[]>([]);
-  const [lateApprovals, setLateApprovals] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const loading = queries.some((q) => q.isPending && !q.isError);
+  const refreshing = queries.some((q) => q.isFetching) && !loading;
+  const handleRefresh = () => queries.forEach((q) => q.refetch());
 
-  const fetchDashboardData = useCallback(async (authToken: string) => {
-    try {
-      setLoading(true);
+  const employees = employeesQ.data ?? [];
+  const allLeaves = useMemo(() => leavesQ.data ?? [], [leavesQ.data]);
+  const leaves = allLeaves.filter((l) => l.status === "PENDING");
+  const lateApprovals = (lateQ.data ?? []).filter((a) => a.markedLate && a.delayStatus === "PENDING");
 
-      // Fetch employees
-      const employeesRes = await fetch(`${API}/api/admin/employees`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const employeesData = await employeesRes.json();
-
-      // Fetch leaves
-      const leavesRes = await fetch(`${API}/api/leave/admin/all`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const leavesData = await leavesRes.json();
-
-      // Fetch attendance with late only filter
-      const attendanceRes = await fetch(`${API}/api/attendance/admin/all?lateOnly=true`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const attendanceData = await attendanceRes.json();
-
-      // Fetch departments
-      const deptRes = await fetch(`${API}/api/admin/departments`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const deptData = await deptRes.json();
-
-      // Fetch designations
-      const desigRes = await fetch(`${API}/api/admin/designations`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      const desigData = await desigRes.json();
-
-      // Process employees
-      const allEmployees = employeesData.data || [];
-      const totalEmployees = allEmployees.length;
-      const activeEmployees = allEmployees.filter((e: Employee) => e.isActive === true).length;
-
-      // Process leaves - get pending
-      const allLeaves = leavesData.data || [];
-      const pendingLeaves = allLeaves.filter(
-        (l: LeaveRequest) => l.status === "PENDING"
-      );
-
-      // Process attendance - get pending late approvals
-      const allAttendance = attendanceData.data || [];
-      const pendingLateApprovals = allAttendance.filter(
-        (a: AttendanceRecord) => a.markedLate && a.delayStatus === "PENDING"
-      );
-
-      setStats({
-        totalEmployees,
-        activeEmployees,
-        departments: deptData.data?.length || 0,
-        designations: desigData.data?.length || 0,
-      });
-
-      setLeaves(pendingLeaves);
-      setAllLeaves(allLeaves);
-      setLateApprovals(pendingLateApprovals);
-    } catch (err) {
-      console.error("Failed to fetch dashboard data:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!token) {
-      router.push("/");
-      return;
-    }
-    fetchDashboardData(token);
-  }, [token, authLoading, router, fetchDashboardData]);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    if (token) fetchDashboardData(token);
+  const stats: DashboardStats = {
+    totalEmployees: employees.length,
+    activeEmployees: employees.filter((e) => e.isActive === true).length,
+    departments: deptQ.data?.length ?? 0,
+    designations: desigQ.data?.length ?? 0,
   };
 
   const pendingLeaveCount = leaves.length;

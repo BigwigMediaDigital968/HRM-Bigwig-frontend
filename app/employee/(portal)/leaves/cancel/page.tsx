@@ -1,65 +1,34 @@
 "use client";
 
-import { useAuth } from "@/app/context/AuthContext";
-import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { formatDate, formatDays } from "@/app/utils/format";
 
 export default function CancelLeavePage() {
-  const { token } = useAuth();
-  const [leaves, setLeaves] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchLeaves = async () => {
-    try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/leave/my`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
-
-      setLeaves(data.data);
-    } catch (err: any) {
-      toast.error("Failed to load leaves");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (token) fetchLeaves();
-  }, [token]);
+  const api = useApi();
+  const invalidate = useInvalidate();
+  const { data: leaves = [], isPending: loading } = useApiQuery<any[]>("/api/leave/my");
 
   const handleCancelRequest = async (leaveId: string) => {
     try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/leave/${leaveId}/cancel-request`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || "Cancellation failed");
-      }
+      const data = await api(`/api/leave/${leaveId}/cancel-request`, { method: "PUT" });
 
       toast.success(data.message || "Cancellation request sent successfully");
-      fetchLeaves(); // refresh table
+      invalidate("/api/leave"); // refresh table, balance and dashboard
     } catch (err: any) {
       toast.error(err.message);
     }
   };
 
-  if (loading) return <div>Loading...</div>;
+  if (loading) {
+    return (
+      <div className="bg-white rounded-2xl shadow-sm border p-8 space-y-4" aria-busy="true">
+        <div className="h-5 w-48 animate-pulse rounded bg-gray-100" />
+        {[0, 1, 2].map((i) => <div key={i} className="h-20 animate-pulse rounded-xl bg-gray-100" />)}
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border p-8">

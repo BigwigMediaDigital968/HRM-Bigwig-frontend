@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import OfficeTimings from "./OfficeTimings";
 
 /* ─────────────────────────── types ─────────────────────────── */
@@ -67,11 +68,13 @@ function LevelBadge({ level }: { level: number }) {
 /* ═══════════════════════════════════════════════════════════════ */
 export default function OrganizationManagement() {
     const api = useApi();
+    const invalidate = useInvalidate();
     const [activeTab, setActiveTab] = useState<"departments" | "designations" | "timings">("departments");
 
     /* ── department state ── */
-    const [departments, setDepartments] = useState<Department[]>([]);
-    const [deptLoading, setDeptLoading] = useState(true);
+    const deptQ = useApiQuery<Department[]>("/api/admin/departments");
+    const departments = deptQ.data ?? [];
+    const deptLoading = deptQ.isPending;
     const [deptSearch, setDeptSearch] = useState("");
     const [deptModalOpen, setDeptModalOpen] = useState(false);
     const [deptFormName, setDeptFormName] = useState("");
@@ -82,8 +85,9 @@ export default function OrganizationManagement() {
     const [deptEditTarget, setDeptEditTarget] = useState<Department | null>(null);
 
     /* ── designation state ── */
-    const [designations, setDesignations] = useState<Designation[]>([]);
-    const [desigLoading, setDesigLoading] = useState(true);
+    const desigQ = useApiQuery<Designation[]>("/api/admin/designations");
+    const designations = desigQ.data ?? [];
+    const desigLoading = desigQ.isPending;
     const [desigSearch, setDesigSearch] = useState("");
     const [desigFilterDept, setDesigFilterDept] = useState("ALL");
     const [desigFilterActive, setDesigFilterActive] = useState("ALL");
@@ -104,35 +108,9 @@ export default function OrganizationManagement() {
 
     const [showDeptDropdown, setShowDeptDropdown] = useState(false);
 
-    /* ─────────────────────── fetch ─────────────────────── */
-    const fetchDepartments = async () => {
-        try {
-            setDeptLoading(true);
-            const data = await api("/api/admin/departments");
-            setDepartments(data.data);
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setDeptLoading(false);
-        }
-    };
-
-    const fetchDesignations = async () => {
-        try {
-            setDesigLoading(true);
-            const data = await api("/api/admin/designations");
-            setDesignations(data.data);
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setDesigLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchDepartments();
-        fetchDesignations();
-    }, []);
+    // Refresh after a change (also updates the dashboard and employee forms)
+    const fetchDepartments = () => invalidate("/api/admin/departments");
+    const fetchDesignations = () => invalidate("/api/admin/designations");
 
     /* ─────────────────────── derived ─────────────────────── */
     const filteredDepts = departments.filter(

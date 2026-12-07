@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
+import { useInvalidate } from "@/app/Hooks/useApiQuery";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Upload, CheckCircle } from "lucide-react";
 import Image from "next/image";
@@ -9,6 +10,7 @@ import Image from "next/image";
 export default function EmployeeDetails() {
   const { user, token } = useAuth();
   const router = useRouter();
+  const invalidate = useInvalidate();
 
   // ---------------------------
   // Text form data
@@ -255,6 +257,8 @@ export default function EmployeeDetails() {
         throw new Error(data.message || "Submission failed");
       }
 
+      // The dashboard reads this to decide what to show
+      invalidate("/api/employee/details/me");
       router.replace("/employee/dashboard");
     } catch (err: any) {
       console.error("SUBMIT ERROR:", err);

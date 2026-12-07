@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
+import { useQueryClient } from "@tanstack/react-query";
 
 /* ================= TYPES ================= */
 
@@ -52,6 +53,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   /* ---------- Restore session ---------- */
   useEffect(() => {
@@ -76,15 +78,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(parsedUser);
           setToken(storedToken);
 
-          // Refresh employee profile if missing
-          if (
-            parsedUser.role === "EMPLOYEE" &&
-            !parsedUser.profile
-          ) {
-            await fetchEmployeeProfile(
-              storedToken,
-              parsedUser
-            );
+          // Refresh a missing employee profile in the background;
+          // the portal renders right away from the stored session
+          if (parsedUser.role === "EMPLOYEE" && !parsedUser.profile) {
+            fetchEmployeeProfile(storedToken, parsedUser);
           }
         }
       } catch (error) {
@@ -231,6 +228,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         isActive: employee.isActive,
       };
 
+      // Never show the previous user's cached data
+      queryClient.clear();
       setUser(loggedUser);
       setToken(token);
 
@@ -246,8 +245,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
 
       if (employee.role === "EMPLOYEE") {
-        // console.log("Fetching employee profile...");
-        await fetchEmployeeProfile(token, loggedUser);
+        fetchEmployeeProfile(token, loggedUser);
       }
 
       toast.success(`Welcome ${loggedUser.name}!`);
@@ -276,6 +274,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = useCallback(() => {
     setUser(null);
     setToken(null);
+    queryClient.clear();
     if (window.location.pathname.startsWith("/admin")) {
       localStorage.removeItem("hrm_admin_user");
       localStorage.removeItem("hrm_admin_token");
@@ -286,7 +285,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     toast.info("Logged out");
     router.replace("/");
-  }, [router]);
+  }, [router, queryClient]);
 
   return (
     <AuthContext.Provider value={{ user, token, loading, login, logout }}>

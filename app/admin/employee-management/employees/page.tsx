@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
-import { useAuth } from "@/app/context/AuthContext";
 import PasswordManager from "./PasswordManager";
 import AddEmployee from "../components/AddEmployee";
 import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { ChevronDown, FileText } from "lucide-react";
 import { toast } from "react-toastify";
 import { EMPLOYMENT_TYPES, employmentTypeLabel, formatDate, toDateInput } from "@/app/utils/format";
@@ -128,12 +128,18 @@ function InfoRow({
 
 /* ═══════════════════════════════════════════════════════════════ */
 export default function EmployeeManagement() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
+
+  /* ── data ── */
+  const employeesQ = useApiQuery<Partial<Employee>[]>("/api/admin/employees");
+  const { data: designations = [] } = useApiQuery<DesignationRef[]>("/api/admin/designations");
+  const { data: departments = [] } = useApiQuery<RefData[]>("/api/admin/departments");
+  const employees = useMemo(() => (employeesQ.data ?? []).map(normalizeEmployee), [employeesQ.data]);
+  const empLoading = employeesQ.isPending;
+  const fetchEmployees = () => invalidate("/api/admin/employees");
 
   /* ── state ── */
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [empLoading, setEmpLoading] = useState(true);
 
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -147,8 +153,6 @@ export default function EmployeeManagement() {
   const [addModalOpen, setAddModalOpen] = useState(false);
 
 
-  const [designations, setDesignations] = useState<DesignationRef[]>([]);
-  const [departments, setDepartments] = useState<RefData[]>([]);
 
 
   const [isEditing, setIsEditing] = useState(false);
@@ -184,60 +188,6 @@ export default function EmployeeManagement() {
       filterStatus === "ACTIVE" ? emp.isActive : !emp.isActive;
     return matchesSearch && matchesRole && matchesStatus;
   });
-
-
-  const fetchEmployees = useCallback(async () => {
-    try {
-      setEmpLoading(true);
-      const data = await api("/api/admin/employees");
-      console.log(data)
-      const normalizedEmployees = (data?.data ?? []).map(normalizeEmployee);
-      console.log("normalizedEmployees", normalizedEmployees)
-      setEmployees(normalizedEmployees);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setEmpLoading(false);
-    }
-  }, [api]);
-
-  const fetchRefData = useCallback(async () => {
-    try {
-      const [desData, depData] = await Promise.all([
-        api("/api/admin/designations"),
-        api("/api/admin/departments"),
-      ]);
-      setDesignations(desData.data ?? []);
-      setDepartments(depData.data ?? []);
-    } catch (e) {
-      console.error(e);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    if (!token) return;
-
-    let cancelled = false;
-
-    const loadData = async () => {
-      try {
-        await Promise.all([fetchEmployees(), fetchRefData()]);
-      } finally {
-        if (!cancelled) {
-          setEmpLoading(false);
-        }
-      }
-    };
-
-    void loadData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [token, fetchEmployees, fetchRefData]);
-
-
-  // console.log("desData", designations);
 
 
   /* ── view details ── */

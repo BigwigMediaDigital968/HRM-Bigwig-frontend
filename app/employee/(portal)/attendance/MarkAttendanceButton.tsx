@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/app/context/AuthContext";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import {
   Clock,
   MapPin,
@@ -126,11 +127,10 @@ export default function MarkAttendanceButton({
   onAttendanceChange,
 }: MarkAttendanceButtonProps) {
   const { token } = useAuth();
+  const invalidate = useInvalidate();
 
   const [loading, setLoading] = useState(false);
-  const [fetchingStatus, setFetchingStatus] = useState(true);
   const [mode, setMode] = useState<"WFO" | "WFH">("WFO");
-  const [today, setToday] = useState<TodayData | null>(null);
   const [delayReason, setDelayReason] = useState("");
   const [nowMinutes, setNowMinutes] = useState(istMinutesNow);
   const [liveWorkingTime, setLiveWorkingTime] = useState("—");
@@ -139,6 +139,13 @@ export default function MarkAttendanceButton({
   const [showEarlyCheckoutModal, setShowEarlyCheckoutModal] = useState(false);
   const [earlyCheckoutStep, setEarlyCheckoutStep] = useState<"reason" | "confirm">("reason");
   const [earlyCheckoutReason, setEarlyCheckoutReason] = useState("");
+
+  /* today's record and office timings */
+  const todayQ = useApiQuery<TodayData>("/api/attendance/today");
+  const today = todayQ.data ?? null;
+  const fetchingStatus = todayQ.isPending && !todayQ.isError;
+  // Refreshes today's status plus the attendance lists and dashboard
+  const fetchStatus = () => invalidate("/api/attendance");
 
   const timings = today?.timings;
   const todayRecord = today?.record ?? null;
@@ -164,32 +171,6 @@ export default function MarkAttendanceButton({
     const id = setInterval(() => setNowMinutes(istMinutesNow()), 30000);
     return () => clearInterval(id);
   }, []);
-
-  /* today's record and office timings */
-  const fetchStatus = useCallback(async () => {
-    if (!token) return;
-    try {
-      const res = await fetch(`${API}/api/attendance/today`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      if (data.success) {
-        const next = data.data as TodayData;
-        setToday(next);
-        setLiveWorkingTime(
-          calcWorkingHours(next.record?.checkInTime, next.record?.checkOutTime),
-        );
-      }
-    } catch {
-      /* silent */
-    } finally {
-      setFetchingStatus(false);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    fetchStatus();
-  }, [fetchStatus]);
 
   /* mark attendance */
   const handleMark = () => {

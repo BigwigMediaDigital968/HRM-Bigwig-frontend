@@ -1,8 +1,8 @@
 "use client";
 
 import { useAuth } from "@/app/context/AuthContext";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useCallback } from "react";
+import { useApiQuery } from "@/app/Hooks/useApiQuery";
+import { useEffect, useState } from "react";
 import {
   User,
   FileText,
@@ -18,8 +18,6 @@ import {
   Timer,
 } from "lucide-react";
 import Link from "next/link";
-
-const API = process.env.NEXT_PUBLIC_API_URL;
 
 /* ================= TYPES ================= */
 
@@ -173,140 +171,50 @@ function LeaveStatusBadge({ status }: { status: string }) {
 /* ================= MAIN DASHBOARD ================= */
 
 export default function EmployeeDashboard() {
-  const { user, loading, token } = useAuth();
-  const router = useRouter();
-
-  const [hasSubmittedDetails, setHasSubmittedDetails] = useState(false);
-  const [summary, setSummary] = useState<AttendanceSummary | null>(null);
-  const [todayAttendance, setTodayAttendance] = useState<AttendanceRecord | null>(null);
-  const [balance, setBalance] = useState<LeaveBalance | null>(null);
-  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [liveWorkingTime, setLiveWorkingTime] = useState<string>("—");
+  const { user } = useAuth();
+  const [, setClock] = useState(0); // re-renders the live working time
 
   // Use local date to match MarkAttendanceButton
   const localToday = getLocalDateString();
   const currentMonth = new Date().toISOString().slice(0, 7);
 
+  /* ================= DATA ================= */
+  // All requests start together. Stats load only for approved employees,
+  // which the stored session already tells us, so there is no waterfall.
+  const approved = user?.verificationStatus === "APPROVED";
+
+  // The endpoint returns the employee even before any details are
+  // submitted, so check that a details record actually exists.
+  const detailsQ = useApiQuery<{ details?: unknown }>("/api/employee/details/me");
+  const summaryQ = useApiQuery<AttendanceSummary>(
+    `/api/attendance/my-attendance/summary?month=${currentMonth}`,
+    { enabled: approved },
+  );
+  const balanceQ = useApiQuery<LeaveBalance>("/api/leave/balance", { enabled: approved });
+  const leavesQ = useApiQuery<LeaveRequest[]>("/api/leave/my", { enabled: approved });
+  const attendanceQ = useApiQuery<AttendanceRecord[]>(
+    `/api/attendance/my-attendance?month=${currentMonth}`,
+    { enabled: approved },
+  );
+
+  const hasSubmittedDetails = Boolean(detailsQ.data?.details);
+  const fetching = [summaryQ, balanceQ, leavesQ, attendanceQ].some((q) => q.isPending);
+  const summary = summaryQ.data ?? null;
+  const balance = balanceQ.data ?? null;
+  const leaves = leavesQ.data ?? [];
+  const todayAttendance =
+    attendanceQ.data?.find((r) => new Date(r.date).toLocaleDateString("en-CA") === localToday) ?? null;
+
   /* ================= LIVE WORKING TIME ================= */
+  const checkInTime = todayAttendance?.checkInTime;
+  const checkedOut = Boolean(todayAttendance?.checkOutTime);
+  const working = Boolean(checkInTime) && !checkedOut;
+  const liveWorkingTime = working ? calcWorkingHours(checkInTime) : "—";
   useEffect(() => {
-    if (!todayAttendance?.checkInTime || todayAttendance?.checkOutTime) {
-      setLiveWorkingTime("—");
-      return;
-    }
-
-    const tick = () => {
-      setLiveWorkingTime(calcWorkingHours(todayAttendance.checkInTime));
-    };
-    tick();
-    const id = setInterval(tick, 30000); // Update every 30 seconds
+    if (!working) return;
+    const id = setInterval(() => setClock((n) => n + 1), 30000); // Update every 30 seconds
     return () => clearInterval(id);
-  }, [todayAttendance]);
-
-  /* ================= AUTH CHECK ================= */
-
-  useEffect(() => {
-    if (!loading && (!user || user.role !== "EMPLOYEE")) {
-      router.replace("/employee/login");
-    }
-  }, [user, loading, router]);
-
-  /* ================= CHECK IF DETAILS EXIST ================= */
-
-  useEffect(() => {
-    const checkDetails = async () => {
-      if (!token) return;
-
-      try {
-        const res = await fetch(`${API}/api/employee/details/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-
-        // The endpoint returns the employee even before any details are
-        // submitted, so check that a details record actually exists.
-        if (res.ok) {
-          const json = await res.json();
-          setHasSubmittedDetails(Boolean(json?.data?.details));
-        } else {
-          setHasSubmittedDetails(false);
-        }
-      } catch (error) {
-        console.error("Error checking employee details:", error);
-      }
-    };
-
-    checkDetails();
-  }, [token]);
-
-  /* ================= FETCH DASHBOARD DATA ================= */
-
-  const fetchDashboardData = useCallback(async () => {
-    if (!token) return;
-
-    setFetching(true);
-    try {
-      const [summaryRes, balanceRes, leavesRes, attendanceRes] = await Promise.all([
-        fetch(`${API}/api/attendance/my-attendance/summary?month=${currentMonth}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API}/api/leave/balance`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API}/api/leave/my`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch(`${API}/api/attendance/my-attendance?month=${currentMonth}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-      ]);
-
-      const [summaryData, balanceData, leavesData, attendanceData] = await Promise.all([
-        summaryRes.json(),
-        balanceRes.json(),
-        leavesRes.json(),
-        attendanceRes.json(),
-      ]);
-
-      if (summaryData.success) setSummary(summaryData.data);
-      if (balanceData.success) setBalance(balanceData.data);
-      if (leavesData.success) setLeaves(leavesData.data || []);
-
-
-      // console.log("attendanceData", attendanceData, localToday);
-
-      // Find today's attendance using local date
-      if (attendanceData.success && attendanceData.data) {
-        const todayRecord = attendanceData.data.find(
-          (r: AttendanceRecord) => {
-            const recordDate = new Date(r.date).toLocaleDateString("en-CA");
-            return recordDate === localToday;
-          }
-        );
-        if (todayRecord) {
-          setTodayAttendance(todayRecord);
-          // Set initial working time
-          if (!todayRecord.checkOutTime) {
-            setLiveWorkingTime(calcWorkingHours(todayRecord.checkInTime));
-          } else {
-            setLiveWorkingTime(calcWorkingHours(todayRecord.checkInTime, todayRecord.checkOutTime));
-          }
-        } else {
-          setTodayAttendance(null);
-          setLiveWorkingTime("—");
-        }
-      }
-    } catch (error) {
-      console.error("Error fetching dashboard data:", error);
-    } finally {
-      setFetching(false);
-    }
-  }, [token, currentMonth, localToday]);
-
-  useEffect(() => {
-    if (token && hasSubmittedDetails) {
-      fetchDashboardData();
-    }
-  }, [token, hasSubmittedDetails, fetchDashboardData]);
+  }, [working]);
 
   /* ================= STATUS LOGIC ================= */
 
@@ -319,9 +227,8 @@ export default function EmployeeDashboard() {
     ? Math.round((summary.presentDays / summary.totalWorkingDays) * 100) || 0
     : 0;
 
-  if (loading || !user || user.role !== "EMPLOYEE") {
-    return null;
-  }
+  // The portal layout handles auth; this only narrows the type
+  if (!user) return null;
 
   /* ================= RENDER ================= */
 

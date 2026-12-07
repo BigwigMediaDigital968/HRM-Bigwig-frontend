@@ -1,14 +1,23 @@
 "use client";
 
-import { useAuth } from "@/app/context/AuthContext";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
+import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
+
+interface LeaveBalance {
+  totalLeaves: number;
+  usedLeaves: number;
+  availableLeaves: number;
+  negativeLeaves: number;
+}
 
 export default function ApplyLeavePage() {
-  const { token } = useAuth();
+  const api = useApi();
+  const invalidate = useInvalidate();
 
-  const [balance, setBalance] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  // The form shows right away; only the balance cards wait for data
+  const { data: balance, isPending: loading } = useApiQuery<LeaveBalance>("/api/leave/balance");
   const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -19,34 +28,6 @@ export default function ApplyLeavePage() {
   });
   const singleDay = !!formData.fromDate && formData.fromDate === formData.toDate;
 
-  /* ================= FETCH LEAVE BALANCE ================= */
-
-  const fetchBalance = async () => {
-    try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/leave/balance`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
-
-      setBalance(data.data);
-    } catch (err: any) {
-      toast.error("Failed to load leave balance");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (token) fetchBalance();
-  }, [token]);
-
   /* ================= HANDLE SUBMIT ================= */
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -55,20 +36,10 @@ export default function ApplyLeavePage() {
     try {
       setSubmitting(true);
 
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/leave/request`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ ...formData, isHalfDay: singleDay && formData.isHalfDay }),
-        },
-      );
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message);
+      const data = await api("/api/leave/request", {
+        method: "POST",
+        body: JSON.stringify({ ...formData, isHalfDay: singleDay && formData.isHalfDay }),
+      });
 
       const days = data.data?.totalDays;
       toast.success(
@@ -77,7 +48,7 @@ export default function ApplyLeavePage() {
           : "Leave request submitted successfully",
       );
       setFormData({ fromDate: "", toDate: "", reason: "", isHalfDay: false });
-      fetchBalance();
+      invalidate("/api/leave"); // balance, my leaves and dashboard
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -85,17 +56,15 @@ export default function ApplyLeavePage() {
     }
   };
 
-  if (loading) return <div>Loading...</div>;
-
   return (
     <div className="space-y-8">
       {/* ================= LEAVE BALANCE CARDS ================= */}
 
       <div className="grid md:grid-cols-4 gap-6">
-        <BalanceCard title="Total Leaves" value={balance.totalLeaves} />
-        <BalanceCard title="Used Leaves" value={balance.usedLeaves} />
-        <BalanceCard title="Available Leaves" value={balance.availableLeaves} />
-        <BalanceCard title="Negative Leaves" value={balance.negativeLeaves} />
+        <BalanceCard title="Total Leaves" value={balance?.totalLeaves} loading={loading} />
+        <BalanceCard title="Used Leaves" value={balance?.usedLeaves} loading={loading} />
+        <BalanceCard title="Available Leaves" value={balance?.availableLeaves} loading={loading} />
+        <BalanceCard title="Negative Leaves" value={balance?.negativeLeaves} loading={loading} />
       </div>
 
       {/* ================= FORM ================= */}
@@ -168,11 +137,15 @@ export default function ApplyLeavePage() {
 
 /* ================= BALANCE CARD COMPONENT ================= */
 
-function BalanceCard({ title, value }: any) {
+function BalanceCard({ title, value, loading }: { title: string; value?: number; loading: boolean }) {
   return (
     <div className="bg-white rounded-xl shadow-sm border p-6">
       <p className="text-sm text-gray-500">{title}</p>
-      <p className="text-2xl font-semibold mt-2 text-slate-900">{value}</p>
+      {loading ? (
+        <div className="mt-2 h-8 w-12 animate-pulse rounded bg-gray-100" />
+      ) : (
+        <p className="text-2xl font-semibold mt-2 text-slate-900">{value ?? "—"}</p>
+      )}
     </div>
   );
 }

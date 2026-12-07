@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { useAuth } from "@/app/context/AuthContext";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { useApi } from "@/app/Hooks/useApi";
 import { errorMessage, formatDate, formatDays } from "@/app/utils/format";
 
@@ -84,34 +84,19 @@ export default function AdminLeaveManagement() {
 /* ───────────────────────── requests ───────────────────────── */
 
 function RequestsTab() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
 
   const [filter, setFilter] = useState<FilterKey>("PENDING");
-  const [leaves, setLeaves] = useState<LeaveRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const query = FILTERS.find((f) => f.key === filter)!.query;
+  const leavesQ = useApiQuery<LeaveRow[]>(`/api/leave/admin/all${query}`);
+  const leaves = leavesQ.data ?? [];
+  const loading = leavesQ.isPending;
+  const error = leavesQ.error ? errorMessage(leavesQ.error) : "";
 
   const [reviewing, setReviewing] = useState<LeaveRow | null>(null);
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const fetchLeaves = useCallback(async () => {
-    try {
-      const query = FILTERS.find((f) => f.key === filter)!.query;
-      const data = await api(`/api/leave/admin/all${query}`);
-      setLeaves(data.data ?? []);
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, filter]);
-
-  useEffect(() => {
-    if (token) fetchLeaves();
-  }, [token, fetchLeaves]);
 
   const openReview = (leave: LeaveRow) => {
     setReviewing(leave);
@@ -124,7 +109,7 @@ function RequestsTab() {
       await api(path, { method: "PUT", body: JSON.stringify(body) });
       toast.success(successMsg);
       setReviewing(null);
-      fetchLeaves();
+      invalidate("/api/leave"); // requests, balances and dashboard
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -148,7 +133,7 @@ function RequestsTab() {
         {FILTERS.map((f) => (
           <button
             key={f.key}
-            onClick={() => { if (f.key !== filter) { setLoading(true); setFilter(f.key); } }}
+            onClick={() => setFilter(f.key)}
             aria-pressed={filter === f.key}
             className={`px-3 py-1.5 text-sm rounded-full border transition ${
               filter === f.key
@@ -179,7 +164,7 @@ function RequestsTab() {
               <tr>
                 <td colSpan={5} className="px-6 py-10 text-center text-sm">
                   <p className="text-red-600">{error}</p>
-                  <button onClick={() => { setLoading(true); fetchLeaves(); }} className="mt-2 text-blue-600 hover:underline">Try again</button>
+                  <button onClick={() => leavesQ.refetch()} className="mt-2 text-blue-600 hover:underline">Try again</button>
                 </td>
               </tr>
             ) : leaves.length === 0 ? (
@@ -327,34 +312,19 @@ function RequestsTab() {
 /* ───────────────────────── balances ───────────────────────── */
 
 function BalancesTab() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
 
-  const [rows, setRows] = useState<BalanceRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const balancesQ = useApiQuery<BalanceRow[]>("/api/leave/admin/balances");
+  const rows = balancesQ.data ?? [];
+  const loading = balancesQ.isPending;
+  const error = balancesQ.error ? errorMessage(balancesQ.error) : "";
   const [search, setSearch] = useState("");
 
   const [adjusting, setAdjusting] = useState<BalanceRow | null>(null);
   const [delta, setDelta] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-
-  const fetchBalances = useCallback(async () => {
-    try {
-      const data = await api("/api/leave/admin/balances");
-      setRows(data.data ?? []);
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    if (token) fetchBalances();
-  }, [token, fetchBalances]);
 
   const submitAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -367,7 +337,7 @@ function BalancesTab() {
       });
       toast.success("Leave balance updated");
       setAdjusting(null);
-      fetchBalances();
+      invalidate("/api/leave/admin/balances");
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -414,7 +384,7 @@ function BalancesTab() {
               <tr>
                 <td colSpan={6} className="px-6 py-10 text-center">
                   <p className="text-red-600">{error}</p>
-                  <button onClick={() => { setLoading(true); fetchBalances(); }} className="mt-2 text-blue-600 hover:underline">Try again</button>
+                  <button onClick={() => balancesQ.refetch()} className="mt-2 text-blue-600 hover:underline">Try again</button>
                 </td>
               </tr>
             ) : visible.length === 0 ? (

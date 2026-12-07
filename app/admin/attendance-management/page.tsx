@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Users,
   CheckCircle,
@@ -16,13 +16,10 @@ import {
   AlertCircle,
   FileSpreadsheet,
 } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
-import { useRouter } from "next/navigation";
+import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import ExportModal from "../components/ExportModal";
-import { useQuery } from "@tanstack/react-query";
 import { formatDuration, isToday } from "@/app/utils/date";
-
-const API = process.env.NEXT_PUBLIC_API_URL;
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -133,279 +130,118 @@ const EARLY_CHECKOUT_BADGE: Record<
 
 /* ─── Main Page ──────────────────────────────────────────────────────────── */
 
+// "2026-12" for a record's date
+const recordMonth = (date: string) => {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+const ALL_RECORDS = "/api/attendance/admin/all";
+const NO_FILTERS = { date: "", lateOnly: false, search: "" };
+
 export default function AdminAttendancePage() {
-  const { token, loading: authLoading } = useAuth();
-  const router = useRouter();
+  const api = useApi();
+  const invalidate = useInvalidate();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("records");
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [allPendingRecords, setAllPendingRecords] = useState<AttendanceRecord[]>([]);
-  const [summary, setSummary] = useState<EmployeeSummary[]>([]);
-  const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [remarks, setRemarks] = useState<Record<string, string>>({});
   const [checkoutRemarks, setCheckoutRemarks] = useState<Record<string, string>>({});
   const [showExport, setShowExport] = useState(false);
 
-  // Filters
+  // Filter inputs; they take effect on "Apply"
   const [searchEmpId, setSearchEmpId] = useState("");
   const [filterDate, setFilterDate] = useState("");
   const [lateOnly, setLateOnly] = useState(false);
+  const [applied, setApplied] = useState(NO_FILTERS);
 
   const currentMonth = new Date().toISOString().slice(0, 7);
 
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [pendingFilter, setPendingFilter] = useState<"this_month" | "all">("all");
 
-
   const livedatetime = new Date();
 
-  useEffect(() => {
-    if (authLoading) return;
-    if (!token) {
-      router.push("/");
-      return;
-    }
-    if (activeTab === "records" || activeTab === "pending") fetchRecords(token);
-    else fetchSummary(token);
-    fetchAllPendingRecords(token);
-  }, [token, authLoading, activeTab, selectedMonth, pendingFilter]);
+  /* ─── Data ─── */
+  const isSummary = activeTab === "summary";
 
-  // Fetch all pending records for badge count (covers both late + early-checkout)
-  const fetchAllPendingRecords = useCallback(async (authToken: string) => {
+  // Pending tab fetches everything (late + early-checkout) and filters client-side
+  const params = new URLSearchParams();
+  if (applied.date) params.set("date", applied.date);
+  if (activeTab !== "pending" && applied.lateOnly) params.set("lateOnly", "true");
+  const query = params.toString();
+  const recordsPath = query ? `${ALL_RECORDS}?${query}` : ALL_RECORDS;
+
+  const recordsQ = useApiQuery<AttendanceRecord[]>(isSummary ? null : recordsPath);
+  const allQ = useApiQuery<AttendanceRecord[]>(ALL_RECORDS); // pending badge count
+  const summaryQ = useApiQuery<EmployeeSummary[]>(
+    isSummary ? `/api/attendance/admin/attnadance-summary?month=${selectedMonth}` : null,
+  );
+  const { data: employees = [] } = useApiQuery<{ isActive?: boolean }[]>("/api/admin/employees");
+
+  const summary = summaryQ.data ?? [];
+  const loading = isSummary ? summaryQ.isPending : recordsQ.isPending;
+  const allPendingRecords = allQ.data ?? [];
+
+  const records = useMemo(() => {
+    let list = recordsQ.data ?? [];
+    // "All" on the pending tab skips the month filter
+    if (!(activeTab === "pending" && pendingFilter === "all")) {
+      list = list.filter((r) => recordMonth(r.date) === selectedMonth);
+    }
+    const q = applied.search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((r) =>
+        [r.employeeName, r.employee?.employeeId, r.employee?.email].some((v) => v?.toLowerCase().includes(q)),
+      );
+    }
+    return list;
+  }, [recordsQ.data, activeTab, pendingFilter, selectedMonth, applied.search]);
+
+  const refresh = () => (isSummary ? summaryQ.refetch() : invalidate(ALL_RECORDS));
+
+  // ── Approve / reject a late check-in or early checkout ────────────────
+  const runAction = async (
+    attendanceId: string,
+    loadingKey: string,
+    path: string,
+    body: Record<string, string>,
+  ) => {
     try {
-      const res = await fetch(`${API}/api/attendance/admin/all`, {
-        headers: { Authorization: `Bearer ${authToken}` },
+      setActionLoading(loadingKey);
+      await api(`/api/attendance/admin/${attendanceId}/${path}`, {
+        method: "PUT",
+        body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (data.success) {
-        setAllPendingRecords(data.data || []);
-      }
+      // Row stays expanded: a record can have both a late and an early-checkout request
+      await invalidate(ALL_RECORDS);
     } catch (err) {
-      console.error(err);
-    }
-  }, []);
-
-  const fetchRecords = useCallback(
-    async (authToken: string) => {
-      try {
-        setLoading(true);
-        const params = new URLSearchParams();
-        if (filterDate) params.set("date", filterDate);
-        // Pending tab fetches everything (late + early-checkout); filtering happens client-side via isPendingRecord
-        if (activeTab !== "pending" && lateOnly) params.set("lateOnly", "true");
-
-        const res = await fetch(
-          `${API}/api/attendance/admin/all?${params.toString()}`,
-          {
-            headers: { Authorization: `Bearer ${authToken}` },
-          },
-        );
-        if (res.status === 401) {
-          router.push("/");
-          return;
-        }
-        const data = await res.json();
-        if (data.success) {
-          let filtered = data.data as AttendanceRecord[];
-
-          // Helper to get month from date (handles both timestamp and date string)
-          const getRecordMonth = (dateValue: string | number) => {
-            const date = new Date(dateValue);
-            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-          };
-
-          // For pending tab:
-          // - "All" shows ALL pending records (no month filter)
-          // - Any other filter (including "This Month"): filter by selectedMonth
-          if (activeTab === "pending") {
-            if (pendingFilter === "all") {
-              // "All" - no month filter
-            } else {
-              filtered = filtered.filter((record) => {
-                const recordMonth = getRecordMonth(record.date);
-                return recordMonth === selectedMonth;
-              });
-            }
-          } else {
-            // Filter by selected month for records tab
-            filtered = filtered.filter((record) => {
-              const recordMonth = getRecordMonth(record.date);
-              return recordMonth === selectedMonth;
-            });
-          }
-
-          if (searchEmpId.trim()) {
-            const q = searchEmpId.trim().toLowerCase();
-            filtered = filtered.filter((r) =>
-              [r.employeeName, r.employee?.employeeId, r.employee?.email].some(
-                (v) => v?.toLowerCase().includes(q),
-              ),
-            );
-          }
-
-          setRecords(filtered);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [filterDate, lateOnly, searchEmpId, activeTab, selectedMonth, pendingFilter],
-  );
-
-  const fetchSummary = useCallback(
-    async (authToken: string) => {
-      try {
-        setLoading(true);
-        const res = await fetch(
-          `${API}/api/attendance/admin/attnadance-summary?month=${selectedMonth}`,
-          {
-            headers: { Authorization: `Bearer ${authToken}` },
-          },
-        );
-        const data = await res.json();
-        if (data.success) setSummary(data.data);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [selectedMonth],
-  );
-
-  const { data: employees = [] } = useQuery({
-    queryKey: ["employees"],
-    queryFn: async () => {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/admin/employees`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.message || "Failed to fetch employees");
-      }
-
-      return data.data;
-    },
-    enabled: !!token,
-  });
-
-  // ── Late check-in approval ────────────────────────────────────────────
-  const handleDelayAction = async (
-    attendanceId: string,
-    status: "APPROVED" | "REJECTED",
-  ) => {
-    if (!token) return;
-    try {
-      setActionLoading(attendanceId + status);
-      const res = await fetch(
-        `${API}/api/attendance/admin/${attendanceId}/delay-action`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            status,
-            remarks: remarks[attendanceId] || "",
-          }),
-        },
-      );
-      const data = await res.json();
-      if (data.success) {
-        setRecords((prev) =>
-          prev.map((r) =>
-            r._id === attendanceId
-              ? {
-                ...r,
-                delayStatus: status,
-                adminRemarks: remarks[attendanceId] || "",
-              }
-              : r,
-          ),
-        );
-        // Intentionally NOT collapsing the row here — if this record also has
-        // a pending early checkout, the admin still needs access to that section.
-      } else {
-        alert(data.message);
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Something went wrong");
+      alert(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setActionLoading(null);
     }
   };
 
-  // ── Early checkout approval ───────────────────────────────────────────
-  const handleEarlyCheckoutAction = async (
-    attendanceId: string,
-    status: "APPROVED" | "REJECTED",
-  ) => {
-    if (!token) return;
-    try {
-      setActionLoading(attendanceId + "EC" + status); // distinct key from delay action
-      const res = await fetch(
-        `${API}/api/attendance/admin/${attendanceId}/early-checkout-action`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            status,
-            adminRemarks: checkoutRemarks[attendanceId] || "",
-          }),
-        },
-      );
-      const data = await res.json();
-      if (data.success) {
-        setRecords((prev) =>
-          prev.map((r) =>
-            r._id === attendanceId
-              ? {
-                ...r,
-                earlyCheckoutStatus: status,
-                earlyCheckoutRemarks: checkoutRemarks[attendanceId] || "",
-              }
-              : r,
-          ),
-        );
-        // Intentionally NOT collapsing the row here — same reasoning as delay action above.
-      } else {
-        alert(data.message);
-      }
-    } catch (err) {
-      console.error(err);
-      alert("Something went wrong");
-    } finally {
-      setActionLoading(null);
-    }
-  };
+  const handleDelayAction = (attendanceId: string, status: "APPROVED" | "REJECTED") =>
+    runAction(attendanceId, attendanceId + status, "delay-action", {
+      status,
+      remarks: remarks[attendanceId] || "",
+    });
 
-  const applyFilters = () => {
-    if (token) fetchRecords(token);
-  };
+  const handleEarlyCheckoutAction = (attendanceId: string, status: "APPROVED" | "REJECTED") =>
+    runAction(attendanceId, attendanceId + "EC" + status, "early-checkout-action", {
+      status,
+      adminRemarks: checkoutRemarks[attendanceId] || "",
+    });
+
+  const applyFilters = () => setApplied({ date: filterDate, lateOnly, search: searchEmpId });
   const resetFilters = () => {
     setSearchEmpId("");
     setFilterDate("");
     setLateOnly(false);
-    const currentMonth = new Date().toISOString().slice(0, 7);
     setSelectedMonth(currentMonth);
-    if (token) fetchRecords(token);
+    setApplied(NO_FILTERS);
   };
 
   const isPendingRecord = (r: AttendanceRecord) =>
@@ -420,9 +256,8 @@ export default function AdminAttendancePage() {
 
   return (
     <>
-      {showExport && token && (
+      {showExport && (
         <ExportModal
-          token={token}
           onClose={() => setShowExport(false)}
           employees={employees.filter((e: any) => e.isActive !== false)}
         />
@@ -432,12 +267,7 @@ export default function AdminAttendancePage() {
         {/* Header */}
         <div className="fixed bottom-6 right-6">
           <button
-            onClick={() =>
-              token &&
-              (activeTab === "summary"
-                ? fetchSummary(token)
-                : fetchRecords(token))
-            }
+            onClick={refresh}
             className="flex items-center bg-white gap-2 text-sm border rounded-lg px-3 py-2 text-gray-600 hover:bg-gray-50 transition"
           >
             <RefreshCw className="w-3.5 h-3.5" />

@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import { Clock, Save } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
 import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { errorMessage } from "@/app/utils/format";
 import OfficeLocation from "./OfficeLocations";
 
@@ -49,34 +49,23 @@ const toForm = (t: Timings): Form => ({
 });
 
 export default function OfficeTimings() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
 
-  const [saved, setSaved] = useState<Timings | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
-  const [error, setError] = useState("");
+  const timingsQ = useApiQuery<Timings>("/api/attendance/timings");
+  const saved = timingsQ.data ?? null;
+  const error = timingsQ.error ? errorMessage(timingsQ.error) : "";
+
+  // Unsaved edits; null means the form shows the saved timings
+  const [draft, setForm] = useState<Form | null>(null);
+  const form = draft ?? (saved ? toForm(saved) : null);
   const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const data = await api("/api/attendance/timings");
-      setSaved(data.data);
-      setForm(toForm(data.data));
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }, [api]);
-
-  useEffect(() => {
-    if (token) load();
-  }, [token, load]);
 
   if (error) {
     return (
       <div className="py-16 text-center text-sm text-red-600">
         {error}{" "}
-        <button onClick={load} className="underline cursor-pointer">
+        <button onClick={() => timingsQ.refetch()} className="underline cursor-pointer">
           Retry
         </button>
       </div>
@@ -122,7 +111,7 @@ export default function OfficeTimings() {
     if (problem) return toast.error(problem);
     setSaving(true);
     try {
-      const data = await api("/api/attendance/admin/timings", {
+      await api("/api/attendance/admin/timings", {
         method: "PUT",
         body: JSON.stringify({
           startTime: form.startTime,
@@ -131,8 +120,8 @@ export default function OfficeTimings() {
           minWorkMinutes,
         }),
       });
-      setSaved(data.data);
-      setForm(toForm(data.data));
+      await invalidate("/api/attendance/timings");
+      setForm(null);
       toast.success("Office timings updated");
     } catch (err) {
       toast.error(errorMessage(err));

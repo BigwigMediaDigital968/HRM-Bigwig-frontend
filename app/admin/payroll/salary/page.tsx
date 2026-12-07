@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import { Plus, Trash2, X } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { useApi } from "@/app/Hooks/useApi";
 import { employmentTypeLabel, errorMessage, formatDate, formatINR, toDateInput, todayKey } from "@/app/utils/format";
 
@@ -69,31 +69,15 @@ const withIds = (rows: Omit<FormRow, "id">[]): FormRow[] => rows.map((r) => ({ .
 /* ───────────────────────── page ───────────────────────── */
 
 export default function SalaryPage() {
-  const { token } = useAuth();
-  const api = useApi();
+  const invalidate = useInvalidate();
 
-  const [rows, setRows] = useState<SalaryRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const rowsQ = useApiQuery<SalaryRow[]>("/api/salary");
+  const rows = rowsQ.data ?? [];
+  const loading = rowsQ.isPending;
+  const error = rowsQ.error ? errorMessage(rowsQ.error) : "";
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [openEmployeeId, setOpenEmployeeId] = useState<string | null>(null);
-
-  const fetchRows = useCallback(async () => {
-    try {
-      const data = await api("/api/salary");
-      setRows(data.data ?? []);
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    if (token) fetchRows();
-  }, [token, fetchRows]);
 
   const q = search.trim().toLowerCase();
   const visible = rows.filter((r) => {
@@ -150,7 +134,7 @@ export default function SalaryPage() {
               <tr>
                 <td colSpan={6} className="px-6 py-10 text-center">
                   <p className="text-red-600">{error}</p>
-                  <button onClick={() => { setLoading(true); fetchRows(); }} className="mt-2 text-blue-600 hover:underline">Try again</button>
+                  <button onClick={() => rowsQ.refetch()} className="mt-2 text-blue-600 hover:underline">Try again</button>
                 </td>
               </tr>
             ) : visible.length === 0 ? (
@@ -199,7 +183,7 @@ export default function SalaryPage() {
         <SalaryPanel
           employeeId={openEmployeeId}
           onClose={() => setOpenEmployeeId(null)}
-          onChanged={fetchRows}
+          onChanged={() => invalidate("/api/salary")}
         />
       )}
     </div>

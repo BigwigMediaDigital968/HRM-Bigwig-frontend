@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState } from "react";
 import {
   CalendarDays,
   CheckCircle,
@@ -15,12 +15,10 @@ import {
   MapPin,
   LogOut,
 } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
-import { useRouter } from "next/navigation";
-import { toast } from "react-toastify";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
+import { keepPreviousData } from "@tanstack/react-query";
 import MarkAttendanceButton from "./MarkAttendanceButton";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
 
 /* ─────────────── types ─────────────── */
 
@@ -152,76 +150,33 @@ function SummaryCard({
 /* ─────────────── main component ─────────────── */
 
 export default function AttendancePage() {
-  const { token, loading: authLoading } = useAuth();
-  const router = useRouter();
-
-  const [summary, setSummary] = useState<AttendanceSummary | null>(null);
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const invalidate = useInvalidate();
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(
     new Date().toISOString().slice(0, 7),
   );
 
-  /* fetch */
-  const fetchAttendance = useCallback(
-    async (authToken: string, silent = false) => {
-      try {
-        if (!silent) setLoading(true);
-        else setRefreshing(true);
-
-        const [summaryRes, recordsRes] = await Promise.all([
-          fetch(
-            `${API}/api/attendance/my-attendance/summary?month=${selectedMonth}`,
-            { headers: { Authorization: `Bearer ${authToken}` } },
-          ),
-          fetch(`${API}/api/attendance/my-attendance?month=${selectedMonth}`, {
-            headers: { Authorization: `Bearer ${authToken}` },
-          }),
-        ]);
-
-        if (summaryRes.status === 401 || recordsRes.status === 401) {
-          router.push("/");
-          return;
-        }
-
-        const [summaryData, recordsData] = await Promise.all([
-          summaryRes.json(),
-          recordsRes.json(),
-        ]);
-        console.log(summaryData, recordsData);
-
-        if (summaryData.success) setSummary(summaryData.data);
-        console.log(summaryData.data);
-        if (recordsData.success) setRecords(recordsData.data);
-        if (silent) toast.success("Attendance refreshed!");
-      } catch {
-        toast.error("Failed to load attendance data.");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [selectedMonth, router],
+  /* fetch — keep showing the previous month while a new one loads */
+  const keepPrevious = { placeholderData: keepPreviousData };
+  const summaryQ = useApiQuery<AttendanceSummary>(
+    `/api/attendance/my-attendance/summary?month=${selectedMonth}`,
+    keepPrevious,
+  );
+  const recordsQ = useApiQuery<AttendanceRecord[]>(
+    `/api/attendance/my-attendance?month=${selectedMonth}`,
+    keepPrevious,
   );
 
-  useEffect(() => {
-    if (authLoading) return;
-    if (!token) {
-      setLoading(false);
-      router.push("/");
-      return;
-    }
-    fetchAttendance(token);
-  }, [token, authLoading, fetchAttendance]);
+  const summary = summaryQ.data ?? null;
+  const records = recordsQ.data ?? [];
+  const loading = summaryQ.isPending || recordsQ.isPending;
+  const refreshing = summaryQ.isFetching || recordsQ.isFetching;
 
-  const handleRefresh = () => {
-    if (token) fetchAttendance(token, true);
-  };
+  // Also refreshes today's status on the dashboard
+  const handleRefresh = () => invalidate("/api/attendance");
 
   /* ─── loading skeleton ─── */
-  if (authLoading || loading) {
+  if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
         <div className="flex justify-between">

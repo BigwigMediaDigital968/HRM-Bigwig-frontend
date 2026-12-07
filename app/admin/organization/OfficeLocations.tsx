@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import { LocateFixed, MapPin, Save } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
 import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { errorMessage } from "@/app/utils/format";
 
 interface OfficeLocation {
@@ -40,34 +40,19 @@ const toForm = (o: OfficeLocation): Form => ({
  * (The backend supports several offices; this screen manages just one.)
  */
 export default function OfficeLocation() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
 
-  const [saved, setSaved] = useState<OfficeLocation | null>(null);
-  const [form, setForm] = useState<Form>(EMPTY_FORM);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const locationsQ = useApiQuery<OfficeLocation[]>("/api/office-location/get");
+  const saved = locationsQ.data?.[0] ?? null;
+  const loading = locationsQ.isPending;
+  const error = locationsQ.error ? errorMessage(locationsQ.error) : "";
+
+  // Unsaved edits; null means the form shows the saved location
+  const [draft, setForm] = useState<Form | null>(null);
+  const form = draft ?? (saved ? toForm(saved) : EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await api("/api/office-location/get");
-      const first: OfficeLocation | undefined = (data.data ?? [])[0];
-      setSaved(first ?? null);
-      setForm(first ? toForm(first) : EMPTY_FORM);
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    if (token) load();
-  }, [token, load]);
 
   const set = (key: keyof Form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [key]: e.target.value });
@@ -78,7 +63,7 @@ export default function OfficeLocation() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setForm((f) => ({
-          ...f,
+          ...(f ?? form),
           latitude: pos.coords.latitude.toFixed(6),
           longitude: pos.coords.longitude.toFixed(6),
         }));
@@ -125,11 +110,10 @@ export default function OfficeLocation() {
         radiusInMeters: radius,
         isActive: true,
       });
-      const data = saved
-        ? await api(`/api/office-location/update/${saved._id}`, { method: "PUT", body })
-        : await api("/api/office-location/create", { method: "POST", body });
-      setSaved(data.data);
-      setForm(toForm(data.data));
+      if (saved) await api(`/api/office-location/update/${saved._id}`, { method: "PUT", body });
+      else await api("/api/office-location/create", { method: "POST", body });
+      await invalidate("/api/office-location");
+      setForm(null);
       toast.success("Office location saved");
     } catch (err) {
       toast.error(errorMessage(err));
@@ -142,7 +126,7 @@ export default function OfficeLocation() {
     return (
       <div className="py-10 text-center text-sm text-red-600">
         {error}{" "}
-        <button onClick={load} className="underline cursor-pointer">
+        <button onClick={() => locationsQ.refetch()} className="underline cursor-pointer">
           Retry
         </button>
       </div>
@@ -234,7 +218,7 @@ export default function OfficeLocation() {
       <div className="px-5 py-4 border-t border-gray-100 bg-gray-50/50 flex justify-end gap-2">
         <button
           type="button"
-          onClick={() => setForm(saved ? toForm(saved) : EMPTY_FORM)}
+          onClick={() => setForm(null)}
           disabled={!changed || saving}
           className="px-4 py-2 text-sm rounded-lg text-gray-500 hover:bg-gray-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >

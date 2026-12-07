@@ -10,38 +10,11 @@ import {
 } from "lucide-react";
 
 import * as XLSX from "xlsx";
-import { useQuery } from "@tanstack/react-query";
+import { useApiQuery } from "@/app/Hooks/useApiQuery";
 import { getWorkingDaysBetween } from "@/app/utils/date";
 
 
-const API = process.env.NEXT_PUBLIC_API_URL;
-
-
 /* export modal types */
-interface PreviewSummaryRow {
-    employeeId: string;
-    name: string;
-    email: string;
-    totalDays: number;
-    presentDays: number;
-    absentDays: number;
-    lateDays: number;
-    wfoDays: number;
-    wfhDays: number;
-}
-
-interface PreviewDailyRow {
-    employeeId: string;
-    name: string;
-    date: string;
-    status: string;
-    workMode: string;
-    checkIn: string;
-    checkOut: string;
-    hoursWorked: string;
-    markedLate: boolean;
-    delayStatus: string;
-}/* export modal types */
 interface PreviewSummaryRow {
     employeeId: string;
     name: string;
@@ -85,7 +58,7 @@ const defaultTo = () => {
     return d.toISOString().slice(0, 10);
 };
 
-export default function ExportModal({ token, onClose, employees }: { token: string; onClose: () => void; employees?: any }) {
+export default function ExportModal({ onClose, employees }: { onClose: () => void; employees?: any }) {
     const [scope, setScope] = useState<"all" | "specific">("all");
     const [empId, setEmpId] = useState("");
     const [fromDate, setFromDate] = useState(defaultFrom());
@@ -104,33 +77,15 @@ export default function ExportModal({ token, onClose, employees }: { token: stri
     };
 
 
+    const needsEmpId = scope === "specific" && !empId.trim();
     const {
         data: previewData,
         isLoading: previewing,
         error: previewError,
         refetch: handlePreview,
-    } = useQuery<PreviewResponse>({
-        queryKey: ["attendance-preview", buildParams()],
-        queryFn: async () => {
-            const res = await fetch(
-                `${API}/api/attendance/export/preview?${buildParams()}`,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                }
-            );
-
-            const data = await res.json();
-            console.log(data)
-
-            if (!data.success) {
-                throw new Error(data.message || "Preview failed");
-            }
-
-            return data.data;
-        },
-    });
+    } = useApiQuery<PreviewResponse>(
+        needsEmpId ? null : `/api/attendance/export/preview?${buildParams()}`,
+    );
 
     const onPreview = async () => {
         try {

@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 import { Trash2 } from "lucide-react";
-import { useAuth } from "@/app/context/AuthContext";
 import { useApi } from "@/app/Hooks/useApi";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { errorMessage, todayKey } from "@/app/utils/format";
 
 interface Holiday {
@@ -26,35 +26,22 @@ const formatKey = (key: string) =>
   });
 
 export default function HolidaysPage() {
-  const { token } = useAuth();
   const api = useApi();
+  const invalidate = useInvalidate();
 
   const currentYear = Number(todayKey().slice(0, 4));
   const [year, setYear] = useState(currentYear);
-  const [holidays, setHolidays] = useState<Holiday[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const holidaysQ = useApiQuery<Holiday[]>(`/api/holidays?year=${year}`);
+  const holidays = holidaysQ.data ?? [];
+  const loading = holidaysQ.isPending;
+  const error = holidaysQ.error ? errorMessage(holidaysQ.error) : "";
 
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchHolidays = useCallback(async () => {
-    try {
-      const data = await api(`/api/holidays?year=${year}`);
-      setHolidays(data.data ?? []);
-      setError("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [api, year]);
-
-  useEffect(() => {
-    if (token) fetchHolidays();
-  }, [token, fetchHolidays]);
+  const fetchHolidays = () => invalidate("/api/holidays");
 
   const addHoliday = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,9 +51,8 @@ export default function HolidaysPage() {
       toast.success("Holiday added");
       setDate("");
       setName("");
-      const addedYear = Number(date.slice(0, 4));
-      if (addedYear !== year) { setLoading(true); setYear(addedYear); }
-      else fetchHolidays();
+      setYear(Number(date.slice(0, 4)));
+      fetchHolidays();
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -129,9 +115,9 @@ export default function HolidaysPage() {
         <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b">
           <h3 className="font-semibold text-gray-900">Holidays in {year}</h3>
           <div className="flex items-center gap-1">
-            <button onClick={() => { setLoading(true); setYear((y) => y - 1); }} className="px-3 py-1.5 text-sm rounded-lg border hover:bg-gray-50" aria-label="Previous year">‹</button>
+            <button onClick={() => setYear((y) => y - 1)} className="px-3 py-1.5 text-sm rounded-lg border hover:bg-gray-50" aria-label="Previous year">‹</button>
             <span className="px-2 text-sm font-medium tabular-nums">{year}</span>
-            <button onClick={() => { setLoading(true); setYear((y) => y + 1); }} className="px-3 py-1.5 text-sm rounded-lg border hover:bg-gray-50" aria-label="Next year">›</button>
+            <button onClick={() => setYear((y) => y + 1)} className="px-3 py-1.5 text-sm rounded-lg border hover:bg-gray-50" aria-label="Next year">›</button>
           </div>
         </div>
 
@@ -140,7 +126,7 @@ export default function HolidaysPage() {
         ) : error ? (
           <div className="px-6 py-10 text-center text-sm">
             <p className="text-red-600">{error}</p>
-            <button onClick={() => { setLoading(true); fetchHolidays(); }} className="mt-2 text-blue-600 hover:underline">Try again</button>
+            <button onClick={() => holidaysQ.refetch()} className="mt-2 text-blue-600 hover:underline">Try again</button>
           </div>
         ) : holidays.length === 0 ? (
           <p className="px-6 py-10 text-center text-sm text-gray-500">No holidays added for {year}.</p>

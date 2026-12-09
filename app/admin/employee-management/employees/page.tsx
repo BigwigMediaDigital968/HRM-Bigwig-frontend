@@ -4,6 +4,7 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import PasswordManager from "./PasswordManager";
 import DocumentCard from "@/app/components/DocumentPreview";
+import ConfirmDialog from "@/app/components/ConfirmDialog";
 
 import ProfileDetails, { type ProfileFields } from "./ProfileDetails";
 import AddEmployee from "../components/AddEmployee";
@@ -202,6 +203,8 @@ function EmployeeManagement() {
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  // Activate / deactivate waits for this confirmation
+  const [confirmToggle, setConfirmToggle] = useState<{ employeeId: string; name: string; isActive: boolean } | null>(null);
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -344,11 +347,13 @@ function EmployeeManagement() {
   const handleToggleActive = async (employeeId: string, currentStatus: boolean) => {
     try {
       setActionLoading(true);
-      await api(`/api/admin/employee/${employeeId}/toggle-status`, {
+      const res = await api(`/api/admin/employee/${employeeId}/toggle-status`, {
         method: "PUT",
         body: JSON.stringify({ isActive: !currentStatus }),
       });
       await fetchEmployees();
+      toast.success(res?.message || (currentStatus ? "Employee deactivated" : "Employee activated"));
+      setConfirmToggle(null);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -601,7 +606,13 @@ function EmployeeManagement() {
                             {emp.role !== "ADMIN" && (
                               <IconAction
                                 label={emp.isActive ? "Deactivate" : "Activate"}
-                                onClick={() => handleToggleActive(emp.employeeId, emp.isActive)}
+                                onClick={() =>
+                                  setConfirmToggle({
+                                    employeeId: emp.employeeId,
+                                    name: emp.employeeDetails?.name || emp.email || emp.employeeId,
+                                    isActive: emp.isActive,
+                                  })
+                                }
                                 disabled={actionLoading}
                                 className={
                                   emp.isActive
@@ -984,6 +995,35 @@ function EmployeeManagement() {
           </div>
         )}
       </div>
+
+      {confirmToggle && (
+        <ConfirmDialog
+          title={`${confirmToggle.isActive ? "Deactivate" : "Activate"} ${confirmToggle.name}?`}
+          confirmLabel={confirmToggle.isActive ? "Deactivate" : "Activate"}
+          tone={confirmToggle.isActive ? "danger" : "success"}
+          busy={actionLoading}
+          onCancel={() => setConfirmToggle(null)}
+          onConfirm={() => handleToggleActive(confirmToggle.employeeId, confirmToggle.isActive)}
+        >
+          {confirmToggle.isActive ? (
+            <>
+              <p>
+                <span className="font-medium text-gray-900">{confirmToggle.employeeId}</span> will be signed out right
+                away and won&apos;t be able to log in, mark attendance or apply for leave.
+              </p>
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Inactive employees are left out of payroll payouts. If they still need to be paid for days worked,
+                generate their final payout first.
+              </p>
+            </>
+          ) : (
+            <p>
+              <span className="font-medium text-gray-900">{confirmToggle.employeeId}</span> will be able to log in again
+              and will be included in payroll payouts.
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
 
       {workWeekFor && (
         <AssignWorkWeekDialog

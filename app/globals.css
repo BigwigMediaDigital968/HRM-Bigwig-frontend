@@ -188,3 +188,16 @@ button{
   .rise, .bar-x, .bar-y { animation: none; }
   .chip-btn { transition: none; }
 }
+
+/* Payslip printing: A4, no browser margins added to ours */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  .payslip {
+    max-width: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -27,6 +27,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname.includes("organization")) return "Organization";
     if (pathname.includes("payroll/salary")) return "Salary";
     if (pathname.includes("payroll/holidays")) return "Holidays";
+    if (pathname.includes("payroll/payslips")) return "Payslips";
+    if (pathname.includes("payroll/payouts")) return "Payouts";
     if (pathname.includes("attendance")) return "Attendance Tracking";
     return "Admin Panel";
   }, [pathname]);
@@ -34,6 +36,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (!mounted) return null;
   if (pathname === "/admin/login") return <div className="app-shell">{children}</div>;
   if (loading || !user || user.role !== "ADMIN") return <div className="app-shell h-screen bg-gray-50" />;
+  // The printable payslip: just the page, no sidebar or header
+  if (pathname.startsWith("/admin/payslip/")) return <div className="app-shell">{children}</div>;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";

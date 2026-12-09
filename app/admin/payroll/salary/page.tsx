@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
-import { Plus, Trash2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { useApi } from "@/app/Hooks/useApi";
 import { employmentTypeLabel, errorMessage, formatDate, formatINR, toDateInput, todayKey } from "@/app/utils/format";
@@ -54,11 +54,29 @@ interface FormRow {
   amount: string;
 }
 
-const DEFAULT_ROWS: Omit<FormRow, "id">[] = [
-  { name: "Basic", type: "EARNING", amount: "" },
-  { name: "HRA", type: "EARNING", amount: "" },
-  { name: "Special Allowance", type: "EARNING", amount: "" },
-];
+// Same rows as the company payslip: Earning 1–3 and Deduction 1–3
+const SLOT_NAMES: Record<ComponentType, string[]> = {
+  EARNING: ["Earning 1", "Earning 2", "Earning 3"],
+  DEDUCTION: ["Deduction 1", "Deduction 2", "Deduction 3"],
+};
+const DEFAULT_ROWS: Omit<FormRow, "id">[] = (["EARNING", "DEDUCTION"] as const).flatMap((type) =>
+  SLOT_NAMES[type].map((name) => ({ name, type, amount: "" })),
+);
+
+// A saved salary onto the slots: by slot name, or in order for older
+// salaries with their own names (anything past the last slot is added to it)
+const toSlotRows = (components: SalaryComponent[]): Omit<FormRow, "id">[] =>
+  (["EARNING", "DEDUCTION"] as const).flatMap((type) => {
+    const names = SLOT_NAMES[type];
+    const amounts = names.map(() => 0);
+    components
+      .filter((c) => c.type === type)
+      .forEach((c, i) => {
+        const exact = names.indexOf(c.name);
+        amounts[exact >= 0 ? exact : Math.min(i, names.length - 1)] += c.amount;
+      });
+    return names.map((name, i) => ({ name, type, amount: amounts[i] ? String(amounts[i]) : "" }));
+  });
 
 const inputCls =
   "w-full text-sm rounded-lg border border-gray-200 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white";
@@ -219,9 +237,7 @@ function SalaryPanel({ employeeId, onClose, onChanged }: { employeeId: string; o
       const latest: SalaryRevision | undefined = data.history[0];
       setFormRows(
         withIds(
-          latest
-            ? latest.components.map((c: SalaryComponent) => ({ ...c, amount: String(c.amount) }))
-            : DEFAULT_ROWS,
+          latest ? toSlotRows(latest.components) : DEFAULT_ROWS,
         ),
       );
       const joining = toDateInput(data.employee.joiningDate);
@@ -254,18 +270,11 @@ function SalaryPanel({ employeeId, onClose, onChanged }: { employeeId: string; o
 
   const updateRow = (id: number, patch: Partial<FormRow>) =>
     setFormRows((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const removeRow = (id: number) => setFormRows((rows) => rows.filter((r) => r.id !== id));
-  const addRow = (type: ComponentType) =>
-    setFormRows((rows) => [...rows, ...withIds([{ name: "", type, amount: "" }])]);
 
   const formError = (() => {
-    const filled = formRows.filter((r) => r.name.trim() || r.amount);
-    if (filled.some((r) => !r.name.trim())) return "Every component needs a name.";
-    if (filled.some((r) => r.amount === "" || !Number.isInteger(Number(r.amount)) || Number(r.amount) < 0)) {
+    if (formRows.some((r) => r.amount !== "" && (!Number.isInteger(Number(r.amount)) || Number(r.amount) < 0))) {
       return "Amounts must be whole rupees (0 or more).";
     }
-    const names = filled.map((r) => r.name.trim().toLowerCase());
-    if (new Set(names).size !== names.length) return "Component names must be unique.";
     if (totals.gross <= 0) return "Add at least one earning above ₹0.";
     if (totals.net < 0) return "Deductions cannot be more than gross pay.";
     return "";
@@ -276,9 +285,8 @@ function SalaryPanel({ employeeId, onClose, onChanged }: { employeeId: string; o
     if (formError) return;
     setSaving(true);
     try {
-      const components = formRows
-        .filter((r) => r.name.trim() || r.amount)
-        .map((r) => ({ name: r.name.trim(), type: r.type, amount: Number(r.amount) }));
+      // All six slots, empty ones as ₹0, so the payslip rows line up
+      const components = formRows.map((r) => ({ name: r.name, type: r.type, amount: Number(r.amount) || 0 }));
       await api(`/api/salary/${employeeId}`, {
         method: "POST",
         body: JSON.stringify({ effectiveFrom, components, note }),
@@ -366,45 +374,26 @@ function SalaryPanel({ employeeId, onClose, onChanged }: { employeeId: string; o
                       {type === "EARNING" ? "Earnings (monthly)" : "Deductions (monthly)"}
                     </legend>
                     {formRows.filter((r) => r.type === type).map((r) => (
-                      <div key={r.id} className="flex gap-2">
-                        <input
-                          aria-label={`${type === "EARNING" ? "Earning" : "Deduction"} name`}
-                          value={r.name}
-                          maxLength={50}
-                          onChange={(e) => updateRow(r.id, { name: e.target.value })}
-                          placeholder={type === "EARNING" ? "e.g. Basic" : "e.g. PF"}
-                          className={`${inputCls} flex-1`}
-                        />
-                        <div className="relative w-36">
+                      <div key={r.id} className="flex items-center gap-2">
+                        <label htmlFor={`slot-${r.id}`} className="flex-1 text-sm text-gray-700">
+                          {r.name}
+                        </label>
+                        <div className="relative w-40">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">₹</span>
                           <input
-                            aria-label={`${r.name || "Component"} amount`}
+                            id={`slot-${r.id}`}
                             type="number"
                             inputMode="numeric"
                             min={0}
                             step={1}
+                            placeholder="0"
                             value={r.amount}
                             onChange={(e) => updateRow(r.id, { amount: e.target.value })}
                             className={`${inputCls} pl-7 text-right tabular-nums`}
                           />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => removeRow(r.id)}
-                          className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
-                          aria-label={`Remove ${r.name || "component"}`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
                       </div>
                     ))}
-                    <button
-                      type="button"
-                      onClick={() => addRow(type)}
-                      className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700"
-                    >
-                      <Plus size={14} /> Add {type === "EARNING" ? "earning" : "deduction"}
-                    </button>
                   </fieldset>
                 ))}
 

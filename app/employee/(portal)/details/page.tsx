@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/app/context/AuthContext";
-import { useInvalidate } from "@/app/Hooks/useApiQuery";
+import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Upload, CheckCircle } from "lucide-react";
+import { ArrowLeft, Upload, CheckCircle, FileText } from "lucide-react";
 import Image from "next/image";
+import { isPdfUrl, openPdf } from "@/app/components/DocumentPreview";
 
 export default function EmployeeDetails() {
   const { user, token } = useAuth();
@@ -20,6 +21,11 @@ export default function EmployeeDetails() {
     email: "",
     contact: "",
   });
+  // Optional details; the edits sit over what's saved (blank keeps what's on file)
+  const savedQ = useApiQuery<{ details?: Record<string, string> }>("/api/employee/details/me");
+  const [moreEdits, setMoreEdits] = useState<Record<string, string>>({});
+  const more = (key: string) => moreEdits[key] ?? savedQ.data?.details?.[key] ?? "";
+  const setMore = (key: string, value: string) => setMoreEdits((p) => ({ ...p, [key]: value }));
 
   // ---------------------------
   // Files for upload (REAL File objects)
@@ -140,45 +146,10 @@ export default function EmployeeDetails() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // 🔍 DEBUG: auth
-    console.log("TOKEN:", token);
-
     if (!token) {
       setError("Not authenticated");
       return;
     }
-
-    // 🔍 DEBUG: text inputs
-    console.log("FORM DATA (TEXT):", {
-      name: formData.name,
-      email: formData.email,
-      contact: formData.contact,
-    });
-
-    // 🔍 DEBUG: file inputs (existence + metadata)
-    console.log("FILES:", {
-      aadhaar: files.aadhaar
-        ? {
-            name: files.aadhaar.name,
-            type: files.aadhaar.type,
-            size: files.aadhaar.size,
-          }
-        : null,
-      pan: files.pan
-        ? {
-            name: files.pan.name,
-            type: files.pan.type,
-            size: files.pan.size,
-          }
-        : null,
-      photo: files.photo
-        ? {
-            name: files.photo.name,
-            type: files.photo.type,
-            size: files.photo.size,
-          }
-        : null,
-    });
 
     // FRONTEND GUARD (handle existing + new uploads)
     if (
@@ -198,6 +169,12 @@ export default function EmployeeDetails() {
       payload.append("name", formData.name);
       payload.append("email", formData.email);
       payload.append("contact", formData.contact);
+      for (const f of MORE_FIELDS) {
+        let v = more(f.key).trim();
+        if (f.key === "aadhaarNumber") v = v.replace(/\s+/g, "");
+        if (f.upper) v = v.toUpperCase();
+        if (v) payload.append(f.key, v);
+      }
 
       if (files.aadhaar) {
         payload.append("aadhaar", files.aadhaar);
@@ -211,21 +188,6 @@ export default function EmployeeDetails() {
         payload.append("photo", files.photo);
       }
 
-      // 🔍 DEBUG: FormData entries (VERY IMPORTANT)
-      console.log("FORM DATA PAYLOAD:");
-      for (const [key, value] of payload.entries()) {
-        if (value instanceof File) {
-          console.log(
-            `${key}: [File]`,
-            value.name,
-            value.type,
-            `${(value.size / 1024).toFixed(2)} KB`,
-          );
-        } else {
-          console.log(`${key}:`, value);
-        }
-      }
-
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/api/employee/details`,
         {
@@ -237,11 +199,7 @@ export default function EmployeeDetails() {
         },
       );
 
-      console.log("RESPONSE STATUS:", res.status);
-
       const text = await res.text();
-
-      console.log("RAW RESPONSE TEXT:", text);
 
       let data;
       try {
@@ -250,8 +208,6 @@ export default function EmployeeDetails() {
         console.error("HTML response from server:", text);
         throw new Error("Server error. Please try again.");
       }
-
-      console.log("PARSED RESPONSE JSON:", data);
 
       if (!res.ok) {
         throw new Error(data.message || "Submission failed");
@@ -315,6 +271,48 @@ export default function EmployeeDetails() {
               />
             </div>
 
+            {/* More details, optional; HR can also fill these in */}
+            {MORE_SECTIONS.map((section) => (
+              <fieldset key={section.title} className="space-y-3">
+                <legend className="text-sm font-semibold text-gray-900">{section.title}</legend>
+                <div className="grid md:grid-cols-2 gap-6">
+                  {section.fields.map((f) => (
+                    <label key={f.key} className={`block text-sm font-medium text-gray-700 ${f.wide ? "md:col-span-2" : ""}`}>
+                      {f.label}
+                      {f.options ? (
+                        <select value={more(f.key)} onChange={(e) => setMore(f.key, e.target.value)} className="input-field mt-1.5">
+                          <option value="">Select</option>
+                          {f.options.map(([v, l]) => (
+                            <option key={v} value={v}>{l}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={f.type ?? "text"}
+                          value={more(f.key)}
+                          onChange={(e) => {
+                            let v = e.target.value;
+                            if (f.digits) v = v.replace(f.key === "aadhaarNumber" ? /[^\d\s]/g : /\D/g, "");
+                            if (f.upper) v = v.toUpperCase();
+                            setMore(f.key, v);
+                          }}
+                          placeholder={f.placeholder}
+                          maxLength={f.max}
+                          inputMode={f.digits ? "numeric" : undefined}
+                          pattern={f.pattern}
+                          title={f.title}
+                          className={`input-field mt-1.5 ${f.mono ? "font-mono" : ""}`}
+                        />
+                      )}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            <p className="-mt-4 text-xs text-gray-500">
+              These are optional. PAN and Aadhaar are printed on your payslips; your bank details are used to pay your salary.
+            </p>
+
             {/* Documents */}
             <div className="grid md:grid-cols-2 gap-8">
               {(["aadhaar", "photo", "pan"] as const).map((field) => (
@@ -326,12 +324,17 @@ export default function EmployeeDetails() {
                   <div className="relative border-2 border-dashed rounded-lg p-4 mt-2 text-center">
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,application/pdf"
                       onChange={(e) => handleFileUpload(e, field)}
                       className="absolute inset-0 opacity-0 cursor-pointer"
                     />
 
-                    {previews[field] ? (
+                    {isPdfUrl(previews[field]) ? (
+                      <div className="text-gray-500">
+                        <FileText className="mx-auto mb-2 h-8 w-8 text-red-500" />
+                        PDF on file · click to replace
+                      </div>
+                    ) : previews[field] ? (
                       <Image
                         src={previews[field]!}
                         alt={field}
@@ -346,6 +349,15 @@ export default function EmployeeDetails() {
                       </div>
                     )}
                   </div>
+                  {isPdfUrl(previews[field]) && (
+                    <button
+                      type="button"
+                      onClick={() => openPdf(previews[field]!)}
+                      className="mt-2 text-xs font-medium text-blue-600 hover:underline"
+                    >
+                      Open PDF
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -374,3 +386,55 @@ export default function EmployeeDetails() {
     </div>
   );
 }
+
+/* Optional details, same fields HR can edit */
+interface MoreField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  type?: string;
+  options?: [string, string][];
+  digits?: boolean;
+  upper?: boolean;
+  mono?: boolean;
+  max?: number;
+  pattern?: string;
+  title?: string;
+  wide?: boolean;
+}
+
+const MORE_SECTIONS: { title: string; fields: MoreField[] }[] = [
+  {
+    title: "Personal",
+    fields: [
+      { key: "dateOfBirth", label: "Date of birth", type: "date" },
+      { key: "gender", label: "Gender", options: [["MALE", "Male"], ["FEMALE", "Female"], ["OTHER", "Other"]] },
+      { key: "address", label: "Address", max: 300, wide: true },
+    ],
+  },
+  {
+    title: "ID numbers",
+    fields: [
+      { key: "panNumber", label: "PAN number", placeholder: "ABCDE1234F", upper: true, mono: true, max: 10, pattern: "[A-Za-z]{5}[0-9]{4}[A-Za-z]", title: "PAN looks like ABCDE1234F" },
+      { key: "aadhaarNumber", label: "Aadhaar number", placeholder: "1234 5678 9012", digits: true, mono: true, max: 14, pattern: "[0-9]{4} ?[0-9]{4} ?[0-9]{4}", title: "Aadhaar is 12 digits" },
+      { key: "uan", label: "UAN (PF), if you have one", placeholder: "12 digits", digits: true, mono: true, max: 12, pattern: "[0-9]{12}", title: "UAN is 12 digits" },
+    ],
+  },
+  {
+    title: "Salary account",
+    fields: [
+      { key: "bankAccountName", label: "Account holder name", max: 100 },
+      { key: "bankName", label: "Bank name", max: 100 },
+      { key: "bankAccountNumber", label: "Account number", digits: true, mono: true, max: 18, pattern: "[0-9]{9,18}", title: "9 to 18 digits" },
+      { key: "ifsc", label: "IFSC", placeholder: "SBIN0001234", upper: true, mono: true, max: 11, pattern: "[A-Za-z]{4}0[A-Za-z0-9]{6}", title: "IFSC looks like SBIN0001234" },
+    ],
+  },
+  {
+    title: "Emergency contact",
+    fields: [
+      { key: "emergencyContactName", label: "Name", max: 100 },
+      { key: "emergencyContactPhone", label: "Phone", digits: true, max: 15, pattern: "[0-9]{10,15}", title: "10 to 15 digits" },
+    ],
+  },
+];
+const MORE_FIELDS = MORE_SECTIONS.flatMap((s) => s.fields);

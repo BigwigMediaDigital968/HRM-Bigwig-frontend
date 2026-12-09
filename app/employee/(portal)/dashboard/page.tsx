@@ -402,7 +402,7 @@ export default function EmployeeDashboard() {
                   Recent Leave Requests
                 </h3>
                 <Link
-                  href="/employee/leaves/cancel"
+                  href="/employee/leaves"
                   className="text-sm text-blue-600 hover:text-blue-700"
                 >
                   View All
@@ -555,7 +555,7 @@ export default function EmployeeDashboard() {
                 </Link>
 
                 <Link
-                  href="/employee/leaves/cancel"
+                  href="/employee/leaves"
                   className="flex items-center gap-3 p-3 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors"
                 >
                   <div className="p-2 bg-amber-100 rounded-lg">

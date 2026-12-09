@@ -2,12 +2,14 @@
 
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import Image from "next/image";
 import PasswordManager from "./PasswordManager";
+import DocumentCard from "@/app/components/DocumentPreview";
+
+import ProfileDetails, { type ProfileFields } from "./ProfileDetails";
 import AddEmployee from "../components/AddEmployee";
 import { useApi } from "@/app/Hooks/useApi";
 import { useApiQuery, useInvalidate } from "@/app/Hooks/useApiQuery";
-import { CalendarDays, ChevronDown, FileText, X } from "lucide-react";
+import { CalendarDays, ChevronDown, Eye, FileText, UserCheck, UserX, X } from "lucide-react";
 import { useWorkWeeks } from "@/app/Hooks/useWorkWeeks";
 import type { WorkWeekHistoryEntry, WorkWeekSummary } from "@/app/types/workWeek";
 import { formatKey } from "@/app/utils/workWeek";
@@ -16,10 +18,14 @@ import AssignWorkWeekDialog from "@/app/components/work-week/AssignWorkWeekDialo
 import { toast } from "react-toastify";
 import { EMPLOYMENT_TYPES, employmentTypeLabel, formatDate, toDateInput } from "@/app/utils/format";
 
+const DOCUMENTS = [
+  { key: "photo", label: "Profile photo" },
+  { key: "aadhaar", label: "Aadhaar card" },
+  { key: "pan", label: "PAN card" },
+] as const;
+
 /* ─────────────────────────── types ─────────────────────────── */
-interface EmployeeDetailsRecord {
-  name?: string;
-  contact?: string;
+interface EmployeeDetailsRecord extends ProfileFields {
   photo?: { url: string };
   aadhaar?: { url: string };
   pan?: { url: string };
@@ -105,6 +111,41 @@ const ROLE_STYLES: Record<string, string> = {
   MANAGER: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
   EMPLOYEE: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
 };
+
+// Icon button with a tooltip on hover and keyboard focus
+function IconAction({
+  label,
+  onClick,
+  disabled,
+  className,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="group/tip relative inline-flex">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        className={`grid h-8 w-8 place-items-center rounded-lg transition-colors disabled:opacity-40 ${className}`}
+      >
+        {children}
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full right-0 z-20 mb-1.5 whitespace-nowrap rounded-md bg-gray-900 px-2 py-1 text-[11px] font-medium text-white opacity-0 shadow transition-opacity delay-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  );
+}
 
 function Badge({ label, className }: { label: string; className: string }) {
   return (
@@ -472,7 +513,6 @@ function EmployeeManagement() {
                       </th>
                       <th className="px-5 py-3 text-left">Employee</th>
                       <th className="px-5 py-3 text-left">Role</th>
-                      <th className="px-5 py-3 text-left">Department</th>
                       <th className="px-5 py-3 text-left">Designation</th>
                       <th className="px-5 py-3 text-left">Work week</th>
                       <th className="px-5 py-3 text-left">Status</th>
@@ -495,7 +535,12 @@ function EmployeeManagement() {
                         </td>
                         <td className="px-5 py-3.5">
                           <p className="font-semibold text-gray-900">{emp.employeeDetails?.name || emp.email || "—"}</p>
-                          <p className="text-xs text-gray-400">{emp.employeeId} · {emp.email}</p>
+                          <p className="text-xs text-gray-500">{emp.employeeId}</p>
+                          {emp.email && (
+                            <p className="max-w-[240px] truncate text-xs text-gray-400" title={emp.email}>
+                              {emp.email}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-5 py-3.5">
@@ -503,32 +548,28 @@ function EmployeeManagement() {
 
                         </td>
                         <td className="px-5 py-3.5">
-
-                          {
-                            emp.department?.name ? (
-                              <Badge label={emp.department.name} className="bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" />
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )
-                          }
-                        </td>
-
-                        <td className="px-5 py-3.5">
-                          {emp.designation?.title || emp.designation?.name ? (
-                            <Badge
-                              label={emp.designation.title ?? emp.designation.name ?? ""}
-                              className="bg-blue-50 text-blue-700 ring-1 ring-blue-200"
-                            />
-                          ) : (
-                            <span className="text-gray-300">—</span>
-                          )}
+                          {(() => {
+                            const designation = emp.designation?.title || emp.designation?.name;
+                            const department = emp.department?.name;
+                            if (!designation && !department) return <span className="text-xs text-gray-300">Not assigned</span>;
+                            return (
+                              <>
+                                <p className={designation ? "font-medium text-gray-900" : "text-gray-300"}>
+                                  {designation || "—"}
+                                </p>
+                                <p className="text-xs text-gray-500">{department || "No department"}</p>
+                              </>
+                            );
+                          })()}
                         </td>
 
                         <td className="px-5 py-3.5">
                           {emp.workWeek ? (
-                            <div className="flex flex-col gap-1" title={emp.workWeek.name}>
-                              <WeekStrip days={emp.workWeek.days} size="sm" />
-                              <span className="text-xs text-gray-500 whitespace-nowrap">{emp.workWeek.label}</span>
+                            <div title={emp.workWeek.name}>
+                              <p className="whitespace-nowrap text-gray-900">{emp.workWeek.label}</p>
+                              {emp.workWeek.name !== emp.workWeek.label && (
+                                <p className="text-xs text-gray-500">{emp.workWeek.name}</p>
+                              )}
                             </div>
                           ) : (
                             <span className="text-gray-300">—</span>
@@ -549,24 +590,27 @@ function EmployeeManagement() {
                         </td>
 
                         <td className="px-5 py-3.5 text-right">
-                          <div className="flex justify-end gap-2">
-                            <button
+                          <div className="flex justify-end gap-1">
+                            <IconAction
+                              label="View details"
                               onClick={() => handleViewDetails(emp.employeeId)}
-                              className="px-3 py-1.5 text-xs font-medium border border-gray-200 rounded-lg bg-white hover:bg-gray-50 transition"
+                              className="bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700"
                             >
-                              View
-                            </button>
+                              <Eye className="h-4 w-4" />
+                            </IconAction>
                             {emp.role !== "ADMIN" && (
-                              <button
+                              <IconAction
+                                label={emp.isActive ? "Deactivate" : "Activate"}
                                 onClick={() => handleToggleActive(emp.employeeId, emp.isActive)}
                                 disabled={actionLoading}
-                                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition disabled:opacity-40 ${emp.isActive
-                                  ? "bg-red-50 text-red-600 hover:bg-red-100"
-                                  : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                  }`}
+                                className={
+                                  emp.isActive
+                                    ? "bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700"
+                                    : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700"
+                                }
                               >
-                                {emp.isActive ? "Deactivate" : "Activate"}
-                              </button>
+                                {emp.isActive ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+                              </IconAction>
                             )}
                           </div>
                         </td>
@@ -810,6 +854,21 @@ function EmployeeManagement() {
                   </div>
                 )}
 
+                {/* everything about the person, editable */}
+                {selectedEmployee.role !== "ADMIN" && (
+                  <ProfileDetails
+                    key={selectedEmployee.employeeId}
+                    employeeId={selectedEmployee.employeeId}
+                    details={selectedEmployee.employeeDetails ?? {}}
+                    onSaved={(saved) => {
+                      setSelectedEmployee((prev) =>
+                        prev ? { ...prev, employeeDetails: { ...(prev.employeeDetails ?? {}), ...saved } } : prev,
+                      );
+                      fetchEmployees();
+                    }}
+                  />
+                )}
+
                 {/* documents */}
                 {selectedEmployee.employeeDetails && (
                   <div className="rounded-xl border border-gray-200 bg-gray-50 overflow-hidden">
@@ -832,7 +891,9 @@ function EmployeeManagement() {
                             Documents
                           </p>
                           <p className="text-xs text-gray-500">
-                            Aadhaar, PAN & profile photo
+                            Aadhaar, PAN & profile photo ·{" "}
+                            {DOCUMENTS.filter(({ key }) => selectedEmployee.employeeDetails?.[key]?.url).length} of{" "}
+                            {DOCUMENTS.length} uploaded
                           </p>
                         </div>
                       </div>
@@ -844,23 +905,15 @@ function EmployeeManagement() {
                     </button>
                     {
                       dropdowns.documents && (
-                        <div className="grid grid-cols-3 gap-3 p-4">
-                          {(["photo", "aadhaar", "pan"] as const).map((doc) => {
-                            const item = selectedEmployee.employeeDetails?.[doc];
-                            return item ? (
-                              <div key={doc}>
-                                <p className="text-xs text-gray-400 mb-1.5 capitalize">{doc}</p>
-                                <Image
-                                  src={item.url}
-                                  alt={doc}
-                                  width={400}
-                                  height={144}
-                                  unoptimized
-                                  className="w-full h-36 object-cover rounded-xl border border-gray-200"
-                                />
-                              </div>
-                            ) : null;
-                          })}
+                        <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
+                          {DOCUMENTS.map(({ key, label }) => (
+                            <DocumentCard
+                              key={`${key}:${selectedEmployee.employeeDetails?.[key]?.url ?? ""}`}
+                              url={selectedEmployee.employeeDetails?.[key]?.url}
+                              label={label}
+                              fileName={`${selectedEmployee.employeeId}-${key}`}
+                            />
+                          ))}
                         </div>
                       )
                     }

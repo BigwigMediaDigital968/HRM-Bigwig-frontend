@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  Banknote,
   LayoutDashboard,
   Users,
   Calendar,
@@ -17,6 +18,7 @@ import {
   Wallet,
   IndianRupee,
   CalendarDays,
+  FileText,
 } from "lucide-react";
 
 export type Leaf = { title: string; href: string; icon: LucideIcon; exact?: boolean };
@@ -49,15 +51,16 @@ export const ADMIN_MENU: MenuItem[] = [
     ],
   },
   { title: "Attendance", href: "/admin/attendance-management", icon: ClipboardCheck },
-  // TEMPORARILY HIDDEN: Payroll
-  // {
-  //   title: "Payroll",
-  //   icon: Wallet,
-  //   submenu: [
-  //     { title: "Salary", href: "/admin/payroll/salary", icon: IndianRupee },
-  //     { title: "Holidays", href: "/admin/payroll/holidays", icon: CalendarDays },
-  //   ],
-  // },
+  {
+    title: "Payroll",
+    icon: Wallet,
+    submenu: [
+      { title: "Salary", href: "/admin/payroll/salary", icon: IndianRupee },
+      { title: "Payouts", href: "/admin/payroll/payouts", icon: Banknote },
+      { title: "Payslips", href: "/admin/payroll/payslips", icon: FileText },
+      { title: "Holidays", href: "/admin/payroll/holidays", icon: CalendarDays },
+    ],
+  },
 ];
 
 const isGroup = (i: MenuItem): i is Group => "submenu" in i;

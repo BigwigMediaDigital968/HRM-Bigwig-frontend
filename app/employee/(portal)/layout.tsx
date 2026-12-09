@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/app/context/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
-import { LayoutDashboard, Calendar, CalendarPlus, CalendarX, Clock, Menu } from "lucide-react";
+import { LayoutDashboard, Calendar, CalendarPlus, CalendarCheck, Clock, Menu } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Sidebar, { type MenuItem } from "@/app/components/Sidebar";
@@ -39,7 +39,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
               icon: Calendar,
               submenu: [
                 { title: "Apply Leave", href: "/employee/leaves/apply", icon: CalendarPlus },
-                { title: "Cancel Leave", href: "/employee/leaves/cancel", icon: CalendarX },
+                { title: "My Leaves", href: "/employee/leaves", icon: CalendarCheck, exact: true },
               ],
             },
             { title: "Attendance", href: "/employee/attendance", icon: Clock },
@@ -56,8 +56,7 @@ export default function EmployeeLayout({ children }: { children: React.ReactNode
   const pageTitle = (() => {
     if (pathname.includes("/employee/dashboard")) return "Overview";
     if (pathname.includes("/employee/leaves/apply")) return "Apply Leave";
-    if (pathname.includes("/employee/leaves/cancel")) return "Cancel Leave";
-    if (pathname.includes("/employee/leaves")) return "Leaves";
+    if (pathname.includes("/employee/leaves")) return "My Leaves";
     if (pathname.includes("/employee/attendance")) return "Attendance";
     if (pathname.includes("/employee/profile")) return "Profile";
     if (pathname.includes("/employee/details")) return "My Details";

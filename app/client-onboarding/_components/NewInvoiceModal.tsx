@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import { toast } from "react-toastify";
 import { useObApi, useObInvalidate, useObQuery } from "../_lib/ob";
-import type { ClientRow, Invoice, InvoiceKind, Service } from "../_lib/types";
+import type { Client, ClientRow, Invoice, InvoiceKind, Service } from "../_lib/types";
 import { addDays, effectiveTax, errorMessage, inr, todayKey, totals } from "../_lib/format";
 import { InvoiceTypePicker } from "./InvoiceType";
 import { Button, Field, Modal, inputCls } from "./ui";
@@ -36,6 +37,16 @@ export default function NewInvoiceModal({
   const [dueDate, setDue] = useState(addDays(todayKey(), paymentTermsDays));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // The client's own services, offered as one-click lines. Not prefilled: monthly
+  // services are already billed each month, so adding them here would bill twice.
+  const detailQ = useObQuery<{ client: Client }>(client ? `/clients/${client}` : null);
+  const used = new Set(lines.map((l) => l.name.trim().toLowerCase()));
+  const suggestions = (detailQ.data?.client.engagement.services ?? []).filter((s) => !used.has(s.name.trim().toLowerCase()));
+  const addLine = (s: Service) => {
+    const line: Service = { name: s.name, amount: s.amount, billing: "ONE_TIME" };
+    const blank = lines.length === 1 && !lines[0].name.trim() && !lines[0].amount;
+    setLines(blank ? [line] : [...lines, line]);
+  };
   const t = totals(lines, effectiveTax(kind, tax));
   const invalid = !client || !lines.length || lines.some((l) => !l.name.trim()) || t.total <= 0 || dueDate < issueDate;
 
@@ -92,6 +103,25 @@ export default function NewInvoiceModal({
             ))}
           </select>
         </Field>
+      )}
+      {suggestions.length > 0 && (
+        <div className="mb-4">
+          <p className="mb-2 text-xs font-medium text-gray-500">Add from this client&apos;s services</p>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((s) => (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => addLine(s)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition hover:border-gray-900 hover:bg-gray-50"
+              >
+                <Plus size={13} className="text-gray-400" />
+                {s.name}
+                <span className="tabular-nums text-gray-400">{inr(s.amount)}{s.billing === "MONTHLY" ? "/mo" : ""}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       <ServicesEditor value={lines} onChange={setLines} amountLabel="Amount (₹)" />
       <div className="mt-5 grid gap-4 border-t pt-5 sm:grid-cols-3">

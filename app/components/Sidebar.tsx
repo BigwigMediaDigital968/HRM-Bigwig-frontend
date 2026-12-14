@@ -19,6 +19,7 @@ import {
   IndianRupee,
   CalendarDays,
   FileText,
+  ArrowUpRight,
 } from "lucide-react";
 
 export type Leaf = { title: string; href: string; icon: LucideIcon; exact?: boolean };
@@ -37,6 +38,8 @@ interface SidebarProps {
   roleLabel?: string;
   /** If set, the account card links here (e.g. the employee profile). */
   profileHref?: string;
+  /** Links to separate apps, opened in a new tab (e.g. the client panel). */
+  externalLinks?: { title: string; href: string; icon: LucideIcon }[];
 }
 
 export const ADMIN_MENU: MenuItem[] = [
@@ -74,6 +77,7 @@ export default function Sidebar({
   portalLabel = "Administrator",
   roleLabel = "Admin",
   profileHref,
+  externalLinks = [],
 }: SidebarProps) {
   const pathname = usePathname();
   const isActive = (l: Leaf) => (l.exact ? pathname === l.href : pathname.startsWith(l.href));
@@ -124,7 +128,7 @@ export default function Sidebar({
 
         <p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-gray-400">Menu</p>
 
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto *:shrink-0">
           {menu.map((item) => {
             if (!isGroup(item)) {
               const active = isActive(item);
@@ -194,6 +198,26 @@ export default function Sidebar({
               </div>
             );
           })}
+
+          {externalLinks.length > 0 && (
+            <>
+              <p className="mb-1 mt-4 px-3 text-[11px] font-medium uppercase tracking-wider text-gray-400">Other apps</p>
+              {externalLinks.map((l) => (
+                <a
+                  key={l.title}
+                  href={l.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setIsOpen(false)}
+                  className={leafCls(false)}
+                >
+                  <l.icon size={18} strokeWidth={1.8} className="shrink-0" />
+                  <span className="flex-1">{l.title}</span>
+                  <ArrowUpRight size={15} className="text-gray-400" />
+                </a>
+              ))}
+            </>
+          )}
         </nav>
 
         {/* Account */}

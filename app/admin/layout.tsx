@@ -2,12 +2,13 @@
 
 import { useAuth } from "@/app/context/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Building2, Menu } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, useMemo } from "react";
 import Sidebar from "@/app/components/Sidebar";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout, loading } = useAuth();
+  const { user, logout, loading, token } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
@@ -19,6 +20,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (!mounted || pathname === "/admin/login" || loading) return;
     if (!user || user.role !== "ADMIN") router.replace("/admin/login");
   }, [user, loading, mounted, pathname, router]);
+
+  // The client panel's link, only for admins who have access to it
+  const panelQ = useQuery({
+    queryKey: ["onboarding-link", token],
+    queryFn: async () => {
+      const res = await fetch("/api/onboarding-link", { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      return ((await res.json()).data?.url as string | null) ?? null;
+    },
+    enabled: !!token && user?.role === "ADMIN",
+    staleTime: 5 * 60_000,
+  });
+  const externalLinks = panelQ.data ? [{ title: "Clients", href: panelQ.data, icon: Building2 }] : [];
 
   const pageTitle = useMemo(() => {
     if (pathname.includes("dashboard")) return "Overview";
@@ -44,7 +57,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="app-shell flex h-screen overflow-hidden bg-gray-50">
-      <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} user={user} logout={logout} />
+      <Sidebar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} user={user} logout={logout} externalLinks={externalLinks} />
 
       <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden lg:pl-[280px]">
         <header className="flex h-16 shrink-0 items-center justify-between gap-4 px-4 sm:px-6 lg:h-[76px] lg:px-8 lg:pr-8">
